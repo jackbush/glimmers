@@ -1,4 +1,4 @@
-// Atlas Nights — the sky cultures the bar at the bottom offers (culture-bar.js), in order, each naming
+// Atlas Nights — the sky cultures the bar at the bottom offers (src/kit/picker.js), in order, each naming
 // a culture in sky.js's CULTURES and, where the culture has its own hand, the font its native
 // names are set in. Where each comes from, and how it was put together, is in SKY-CULTURES.md.
 

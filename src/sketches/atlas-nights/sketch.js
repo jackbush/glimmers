@@ -9,7 +9,7 @@ import SHADER, { SEG_LAYOUT } from './shader.js';
 import { buildLoops, createHover } from './hover.js';
 import { createInput } from './input.js';
 import { createLabel } from './label.js';
-import { createCultureBar } from './culture-bar.js';
+import { createPicker } from '../../kit/picker.js';
 import { RIDGE, RIDGE_MAX, SEGMENTS, SEGMENT_RANGES, STARS, STAR_RANGES, unpack } from './sky.js';
 import { FULLSCREEN_VERT, frameUniforms, program, shaderHeader, shaderParams, uploadFrame, uploadParams } from '../../kit/gl.js';
 
@@ -241,8 +241,8 @@ export default function create({ canvas, P, model, set, capture, degrade }) {
   const label = createLabel(canvas, P, model);
   const input = createInput(canvas, P, label.move);
   const hover = createHover();
-  // The sky culture picker at the bottom (culture-bar.js), kept out of captures.
-  const cultureBar = capture ? null : createCultureBar(canvas, P.skyCulture, set);
+  // The sky culture picker at the bottom (src/kit/picker.js), kept out of captures.
+  const cultureBar = capture ? null : createPicker(canvas, P.skyCulture, set);
   const pointer = { x: NaN, y: NaN, tapped: false, tapX: 0, tapY: 0 };
 
   canvas.addEventListener('webglcontextlost', (e) => {

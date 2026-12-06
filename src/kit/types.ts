@@ -28,10 +28,11 @@ export interface ParamDef {
    */
   when?: { key: string; is?: ParamValue[]; not?: ParamValue[] };
   /**
-   * False: the pane leaves it out, because the sketch shows its own control for it (and sets
-   * it with `ctx.set`). It's still saved, counted as a change and copied.
+   * A choice made on the page, with the sketch's own control (set with `ctx.set`), rather than
+   * a setting: the pane leaves it out, and it's never a change (not counted, copied, reset or
+   * hidden by the show-changes box). It's still saved.
    */
-  pane?: false;
+  onPage?: true;
   [extra: string]: unknown;
 }
 

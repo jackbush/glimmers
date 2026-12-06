@@ -13,7 +13,7 @@ export interface ParamStore extends Model {
   groups: Group<Param>[];
   /** Set a value. A preset morph still under way stops moving this param. */
   setValue(p: Param, v: unknown): void;
-  /** Differs from its base: the default, or the last applied preset's value. */
+  /** A setting (not an `onPage` choice) that differs from its base: the default, or the last applied preset's value. */
   isChanged(p: Param): boolean;
   /** The user's value: the live value, or the held edit while bypassed. */
   edited(p: Param): ParamValue;
@@ -29,7 +29,7 @@ export interface ParamStore extends Model {
   isShown(p: Param): boolean;
   /** Changed params that are shown. */
   changedCount(): number;
-  /** Every param back to its default (and every base and range), ending any preset morph and any bypass. */
+  /** Every setting back to its default (and every base and range), ending any preset morph and any bypass. `onPage` choices stay. */
   resetAll(): void;
   /** Persist the current overrides (debounced). */
   scheduleSave(): void;
@@ -130,6 +130,7 @@ export function createModel(schema: Group[], storageKey: string | null, presets?
   // Bypass: the edits held aside while the bases show.
   let held: Map<Param, ParamValue> | null = null;
   const edited = (p: Param): ParamValue => (held && held.has(p) ? held.get(p)! : p.value);
+  const isChanged = (p: Param) => !p.onPage && edited(p) !== p.base;
 
   // Preset morph: numbers and colours glide from where they were to the preset's values.
   interface Glide { p: Param; from: number; to: number; rgbFrom?: number[]; rgbTo?: number[] }
@@ -148,12 +149,12 @@ export function createModel(schema: Group[], storageKey: string | null, presets?
     groups,
     get version() { return version; },
     setValue(p, v) {
-      store.setBypass(false); // an edit is made on top of the edits, never lost under a bypass
+      if (!p.onPage) store.setBypass(false); // an edit is made on top of the edits, never lost under a bypass
       if (glides.length) glides = glides.filter((g) => g.p !== p);
       assign(p, v);
     },
     get preset() { return preset; },
-    isChanged: (p) => edited(p) !== p.base,
+    isChanged,
     edited,
     get bypassed() { return !!held; },
     setBypass(on) {
@@ -161,7 +162,7 @@ export function createModel(schema: Group[], storageKey: string | null, presets?
       if (on) {
         glides = [];
         held = new Map();
-        for (const p of params) if (p.value !== p.base) { held.set(p, p.value); assign(p, p.base); }
+        for (const p of params) if (isChanged(p)) { held.set(p, p.value); assign(p, p.base); }
       } else {
         const back = held!;
         held = null;
@@ -183,7 +184,7 @@ export function createModel(schema: Group[], storageKey: string | null, presets?
     },
     changedCount() {
       let n = 0;
-      for (const p of params) if (edited(p) !== p.base && store.isShown(p)) n++;
+      for (const p of params) if (isChanged(p) && store.isShown(p)) n++;
       return n;
     },
     resetAll() {
@@ -191,6 +192,7 @@ export function createModel(schema: Group[], storageKey: string | null, presets?
       preset = '';
       held = null;
       for (const p of params) {
+        if (p.onPage) continue;
         p.base = p.default;
         p.min = p.codeMin;
         p.max = p.codeMax;

@@ -1,49 +1,50 @@
-// Atlas Nights — the sky culture picker at the bottom of the screen, in the round buttons' look
-// (the layout's --disc-* variables): their faint white one, as it sits on the black ridge. Wide screens get a segmented lozenge with every culture;
-// phones get one lozenge with the current culture and arrows either side that go round and round.
-// It stays when Space hides the other buttons, and isn't drawn in captures.
+// A picker for one select param at the bottom of the screen, in the round buttons' faint white
+// look (the layout's --disc-* variables), for sketches on a dark page. Wide screens get a
+// segmented lozenge with every option; phones get one lozenge with the current option and arrows
+// either side that go round and round. It stays when Space hides the other buttons. Sketches skip
+// building it in captures.
 //
-// It sets Sky culture through the kit, as the pane would, so the choice is saved and counts as a
-// change; sync() follows the param when something else changes it (Reset, a preset).
+// Its param is `onPage`: saved, but not a setting, so the pane's changes, Reset and Copy leave it
+// alone. sync() follows it when something else sets it (a preset).
 
 const CARET_LEFT = 'M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z';
 const CARET_RIGHT = 'M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z';
 
 // Phones: the same width at which the pane becomes a bottom sheet (SketchLayout.astro).
 const CSS = `
-.cultures {
+.choices {
   position: fixed; left: 0; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 3; width: 100%;
   display: flex; justify-content: center; pointer-events: none;
   transition: width .28s var(--ease), opacity .2s, visibility .2s;
 }
-body[data-ui="on"][data-pane="open"] .cultures { width: calc(100% - var(--pane-right)); }
-.cultures > div {
+body[data-ui="on"][data-pane="open"] .choices { width: calc(100% - var(--pane-right)); }
+.choices > div {
   display: flex; align-items: center; height: var(--disc-size); border-radius: calc(var(--disc-size) / 2);
   background: var(--disc-light); opacity: var(--disc-opacity); pointer-events: auto; transition: opacity .2s;
 }
-.cultures > div:focus-within { opacity: 1; }
-.cultures button {
+.choices > div:focus-within { opacity: 1; }
+.choices button {
   height: 100%; border: 0; border-radius: calc(var(--disc-size) / 2); background: none; color: var(--ink-dim);
   font: 11px/1 var(--mono); letter-spacing: .04em; cursor: pointer; transition: background .2s;
 }
-.cultures button:focus-visible { outline: 1px solid var(--ink-dim); outline-offset: -4px; }
-.cultures-all button { padding: 0 16px; }
-.cultures-all button[aria-pressed="true"] { background: var(--disc-light-on); color: var(--ink); }
-.cultures-one { width: 200px; }
-.cultures-one span { flex: 1; text-align: center; font: 11px/1 var(--mono); letter-spacing: .04em; color: var(--ink); user-select: none; }
-.cultures-one button { width: var(--disc-size); padding: 10px; color: var(--ink); }
-.cultures-one button:active { background: var(--disc-light-on); }
-.cultures-one svg { width: 100%; height: 100%; display: block; }
+.choices button:focus-visible { outline: 1px solid var(--ink-dim); outline-offset: -4px; }
+.choices-all button { padding: 0 16px; }
+.choices-all button[aria-pressed="true"] { background: var(--disc-light-on); color: var(--ink); }
+.choices-one { width: 200px; }
+.choices-one span { flex: 1; text-align: center; font: 11px/1 var(--mono); letter-spacing: .04em; color: var(--ink); user-select: none; }
+.choices-one button { width: var(--disc-size); padding: 10px; color: var(--ink); }
+.choices-one button:active { background: var(--disc-light-on); }
+.choices-one svg { width: 100%; height: 100%; display: block; }
 @media (hover: hover) {
-  .cultures > div:hover { opacity: 1; }
-  .cultures button:hover { background: var(--disc-light); color: var(--ink); }
-  .cultures-all button[aria-pressed="true"]:hover { background: var(--disc-light-on); }
+  .choices > div:hover { opacity: 1; }
+  .choices button:hover { background: var(--disc-light); color: var(--ink); }
+  .choices-all button[aria-pressed="true"]:hover { background: var(--disc-light-on); }
 }
-@media (min-width: 700px) { .cultures-one { display: none !important; } }
+@media (min-width: 700px) { .choices-one { display: none !important; } }
 @media (max-width: 699px) {
-  .cultures-all { display: none !important; }
+  .choices-all { display: none !important; }
   /* The open pane is a sheet over the lower half, so the picker steps aside. */
-  body[data-ui="on"][data-pane="open"] .cultures { opacity: 0; visibility: hidden; }
+  body[data-ui="on"][data-pane="open"] .choices { opacity: 0; visibility: hidden; }
 }
 `;
 
@@ -60,21 +61,21 @@ function caret(d) {
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {import('../../kit/types').Param} param Sky culture
- * @param {import('../../kit/types').SketchContext['set']} set
+ * @param {import('./types').Param} param a select param with `onPage: true`
+ * @param {import('./types').SketchContext['set']} set
  */
-export function createCultureBar(canvas, param, set) {
+export function createPicker(canvas, param, set) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
 
   const options = /** @type {string[]} */ (param.options);
   const bar = document.createElement('div');
-  bar.className = 'cultures';
+  bar.className = 'choices';
   const all = document.createElement('div');
-  all.className = 'cultures-all';
+  all.className = 'choices-all';
   all.setAttribute('role', 'group');
-  all.setAttribute('aria-label', 'Sky culture');
+  all.setAttribute('aria-label', param.label);
   const segments = options.map((name) => {
     const b = document.createElement('button');
     b.type = 'button';
@@ -85,12 +86,12 @@ export function createCultureBar(canvas, param, set) {
   });
 
   const one = document.createElement('div');
-  one.className = 'cultures-one';
+  one.className = 'choices-one';
   one.setAttribute('role', 'group');
-  one.setAttribute('aria-label', 'Sky culture');
+  one.setAttribute('aria-label', param.label);
   const name = document.createElement('span');
   name.setAttribute('aria-live', 'polite');
-  /** Step through the cultures, round and round. */
+  /** Step through the options, round and round. */
   const step = (by) => set(param, options[(options.indexOf(String(param.value)) + by + options.length) % options.length]);
   const arrow = (label, d, by) => {
     const b = document.createElement('button');
@@ -100,7 +101,7 @@ export function createCultureBar(canvas, param, set) {
     b.addEventListener('click', () => step(by));
     return b;
   };
-  one.append(arrow('Previous sky culture', CARET_LEFT, -1), name, arrow('Next sky culture', CARET_RIGHT, 1));
+  one.append(arrow(`Previous ${param.label.toLowerCase()}`, CARET_LEFT, -1), name, arrow(`Next ${param.label.toLowerCase()}`, CARET_RIGHT, 1));
   bar.append(all, one);
   canvas.after(bar);
 
