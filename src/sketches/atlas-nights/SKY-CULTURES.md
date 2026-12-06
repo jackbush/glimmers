@@ -1,6 +1,6 @@
 # Atlas Nights: sky cultures
 
-What each choice in the Sky culture menu is, where it comes from, and how it was put together.
+What each sky culture in the bar at the bottom is, where it comes from, and how it was put together.
 The data is built by [`scripts/sky-data.mjs`](../../../scripts/sky-data.mjs) into `sky.js`;
 stars everywhere come from the [Yale Bright Star Catalogue](http://tdc-www.harvard.edu/catalogs/bsc5.html)
 (public domain), placed for 31.6°N.
@@ -391,7 +391,7 @@ al-Ṣūfī and later Europe built on.
 - Vela: the sails of Argo
 - Virgo: the maiden, holding an ear of wheat
 
-## Western
+## Global
 
 The 88 constellations the International Astronomical Union fixed in 1922 (boundaries in 1930):
 Ptolemy's 48 (Argo in three parts) plus figures added mostly by European navigators and

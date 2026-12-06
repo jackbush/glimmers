@@ -9,6 +9,7 @@ import SHADER, { SEG_LAYOUT } from './shader.js';
 import { buildLoops, createHover } from './hover.js';
 import { createInput } from './input.js';
 import { createLabel } from './label.js';
+import { createCultureBar } from './culture-bar.js';
 import { RIDGE, RIDGE_MAX, SEGMENTS, SEGMENT_RANGES, STARS, STAR_RANGES, unpack } from './sky.js';
 import { FULLSCREEN_VERT, frameUniforms, program, shaderHeader, shaderParams, uploadFrame, uploadParams } from '../../kit/gl.js';
 
@@ -71,7 +72,7 @@ const loops = buildLoops(segAttrs, SEG_N);
 const ridgeHeights = Float32Array.from(RIDGE, (h) => (h / 65535) * RIDGE_MAX);
 
 /** @type {import('../../kit/types').Sketch} */
-export default function create({ canvas, P, model, degrade }) {
+export default function create({ canvas, P, model, set, capture, degrade }) {
   const gl = canvas.getContext('webgl2', {
     alpha: false, antialias: false, depth: false, stencil: false,
     premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance',
@@ -240,6 +241,8 @@ export default function create({ canvas, P, model, degrade }) {
   const label = createLabel(canvas, P, model);
   const input = createInput(canvas, P, label.move);
   const hover = createHover();
+  // The sky culture picker at the bottom (culture-bar.js), kept out of captures.
+  const cultureBar = capture ? null : createCultureBar(canvas, P.skyCulture, set);
   const pointer = { x: NaN, y: NaN, tapped: false, tapX: 0, tapY: 0 };
 
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -272,6 +275,7 @@ export default function create({ canvas, P, model, degrade }) {
         pointer.tapX = input.tapX * pxRatio;
         pointer.tapY = h - input.tapY * pxRatio;
       }
+      cultureBar?.sync();
       label.show(hover.update(P, frameVals, segAttrs, SEG_N, loops, pointer, rt, rdt, pxRatio));
       // A tap's name rides on the tapped point of the sky.
       if (hover.anchored) label.move(hover.anchor[0] / pxRatio, (h - hover.anchor[1]) / pxRatio, true);

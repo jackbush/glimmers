@@ -27,6 +27,11 @@ export interface ParamDef {
    * with nothing unrelated between them: scripts/check.mjs enforces it.
    */
   when?: { key: string; is?: ParamValue[]; not?: ParamValue[] };
+  /**
+   * False: the pane leaves it out, because the sketch shows its own control for it (and sets
+   * it with `ctx.set`). It's still saved, counted as a change and copied.
+   */
+  pane?: false;
   [extra: string]: unknown;
 }
 
@@ -76,6 +81,10 @@ export interface SketchContext {
   /** Params by key: `P.orbRadius.value`. */
   P: Record<string, Param>;
   model: Model;
+  /** Set a param from the sketch's own controls, as an edit in the pane would: saved and counted. */
+  set(p: Param, v: ParamValue): void;
+  /** The page is rendering a capture (scripts/capture.mjs): the sketch's own controls stay out of it. */
+  capture: boolean;
   /** Lower the adaptive resolution scale, e.g. after a lost GPU context. */
   degrade(factor: number): void;
 }

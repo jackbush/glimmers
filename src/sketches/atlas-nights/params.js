@@ -78,7 +78,8 @@ export default [
   {
     group: 'Constellations',
     params: [
-      { key: 'skyCulture', label: 'Sky culture', type: 'select', uniform: false, value: 'Bedouin', options: SKY_CULTURES.map((c) => c.label), desc: 'Whose constellations to draw: Bedouin (the old Arabian desert sky), Tuareg (as recorded in 1864), Maghrebi (the lunar mansions of the farming calendar), Arabic (al-Ṣūfī\'s 10th-century star book), Greek (Ptolemy\'s 48), Western (the IAU\'s 88). Sources and credits: SKY-CULTURES.md.' },
+      { key: 'skyCulture', label: 'Sky culture', type: 'select', uniform: false, pane: false, value: 'Bedouin', options: SKY_CULTURES.map((c) => c.label), desc: 'Whose constellations to draw, picked from the bar at the bottom (culture-bar.js): Bedouin (the old Arabian desert sky), Tuareg (as recorded in 1864), Maghrebi (the lunar mansions of the farming calendar), Arabic (al-Ṣūfī\'s 10th-century star book), Greek (Ptolemy\'s 48), Global (the IAU\'s 88). Sources and credits: SKY-CULTURES.md.' },
+      { key: 'cultureFade', label: 'Culture fade', value: 1.5, min: 0, max: 6, step: 0.1, uniform: false, desc: 'Seconds the lines take to cross-fade when another sky culture is picked. Runs while paused.' },
       { key: 'lineWidth', label: 'Width', value: 0.8, min: 0.25, max: 4, step: 0.05, desc: 'Width of the bright core of each line.' },
       { key: 'lineOpacity', label: 'Opacity', value: 0.36, min: 0, max: 1, step: 0.01, desc: 'How strongly the swirl shows through each line\'s core.' },
       { key: 'lineGlowWidth', label: 'Glow width', value: 5, min: 0, max: 16, step: 0.1, desc: 'Width of the dim glow around each line.' },

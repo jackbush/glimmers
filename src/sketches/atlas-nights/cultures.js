@@ -1,4 +1,4 @@
-// Atlas Nights — the sky cultures the Constellations dropdown offers, in menu order, each naming
+// Atlas Nights — the sky cultures the bar at the bottom offers (culture-bar.js), in order, each naming
 // a culture in sky.js's CULTURES and, where the culture has its own hand, the font its native
 // names are set in. Where each comes from, and how it was put together, is in SKY-CULTURES.md.
 
@@ -14,5 +14,5 @@ export const SKY_CULTURES = [
   { label: 'Maghrebi', culture: 'arabic_lunar_stations', font: font('Rabat', new URL('./fonts/Rabat.otf', import.meta.url)) },
   { label: 'Arabic', culture: 'arabic_al-sufi' },
   { label: 'Greek', culture: 'greek' },
-  { label: 'Western', culture: 'western' },
+  { label: 'Global', culture: 'western' },
 ];

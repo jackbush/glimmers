@@ -7,7 +7,7 @@
 // enclosed space. A tap picks the same way, holds for Tap hold, then fades; meanwhile the
 // name rides on the tapped point of the sky. Nothing here allocates per frame.
 
-import { BEHIND, SEG_LAYOUT as L, TAU, clamp, rise } from './shader.js';
+import { BEHIND, CULTURE_OF, SEG_LAYOUT as L, TAU, clamp, rise } from './shader.js';
 
 // A segment counts once this much of it is showing (grown × fade).
 const VISIBLE = 0.25;
@@ -111,7 +111,7 @@ const ends = new Float32Array(4);
 function pick(P, f, segs, count, loops, x, y, px) {
   const reach = P.hoverReach.value * px;
   if (!(reach > 0) || x !== x) return -1;
-  const culture = f.f_culture[0], overlap = P.traceOverlap.value;
+  const culture = CULTURE_OF.get(P.skyCulture.value), overlap = P.traceOverlap.value;
   let best = -1, bestD = reach * reach;
   for (let i = 0; i < count; i++) {
     const o = i * L.stride;

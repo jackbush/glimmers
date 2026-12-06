@@ -10,7 +10,7 @@ import { buildPanel } from './panel';
 import { setupChrome } from './chrome';
 import { createLoop } from './loop';
 import { MANIFEST_DEFAULTS } from './manifest.js';
-import type { Group, Manifest, Presets, Sketch, SketchInstance } from './types';
+import type { Group, Manifest, Param, ParamValue, Presets, Sketch, SketchInstance } from './types';
 
 export interface SketchModules {
   manifest: Manifest;
@@ -86,17 +86,12 @@ export function run(slug: string, { manifest, params, presets, sketch }: SketchM
     if (save) store.scheduleSave();
     return s;
   }
-  const panel = buildPanel({
-    slug,
-    store,
-    presets,
-    onPreset: (name) => applyPreset(name),
-    onEdited() {
-      store.scheduleSave();
-      syncPageColour();
-      panel.refreshStatus();
-    },
-  });
+  function edited() {
+    store.scheduleSave();
+    syncPageColour();
+    panel.refreshStatus();
+  }
+  const panel = buildPanel({ slug, store, presets, onPreset: (name) => applyPreset(name), onEdited: edited });
   panel.refreshStatus();
   syncPageColour();
 
@@ -165,7 +160,8 @@ export function run(slug: string, { manifest, params, presets, sketch }: SketchM
   }
 
   try {
-    instance = sketch({ canvas, P, model: store, degrade: (f) => loop.degrade(f) });
+    const set = (p: Param, v: ParamValue) => { store.setValue(p, v); panel.syncAll(); edited(); };
+    instance = sketch({ canvas, P, model: store, set, capture, degrade: (f) => loop.degrade(f) });
   } catch (err) {
     fail(err);
     return;

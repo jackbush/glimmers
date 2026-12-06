@@ -6,7 +6,8 @@
 //
 // Everything is a pure function of scene time: the twilight, which stars show, how far each
 // constellation has traced in and its fade. Nothing is stored between frames, so speed,
-// pause, seeking and captures can't leave a line stuck half-drawn.
+// pause, seeking and captures can't leave a line stuck half-drawn. The one exception is the
+// cross-fade between sky cultures, which runs on real time (perFrame keeps each one's weight).
 //
 // Passes:
 //   1. lines, stars, meteors → a float "light" target at canvas size, added together. Stars
@@ -76,7 +77,9 @@ bool lineSegment(out vec2 s, out vec2 e, out float fade, out float hover) {
   hover = (abs(a_index - f_hover.x) < 0.5 ? f_hover.y : 0.0) + (abs(a_index - f_hover.z) < 0.5 ? f_hover.w : 0.0);
   // Segments grow in drawing order, each over a window of traceOverlap of the progress.
   float grown = clamp((progress - a_order * (1.0 - u_traceOverlap)) / u_traceOverlap, 0.0, 1.0);
-  if (abs(a_culture - f_culture) > 0.5 || grown <= 0.0 || fade <= 0.0 || min(ca.z, cb.z) < BEHIND) return false;
+  float culture = f_cultures[int(a_culture + 0.5)]; // the sky cultures cross-fade when one is picked
+  fade *= culture * culture * (3.0 - 2.0 * culture);
+  if (grown <= 0.0 || fade <= 0.0 || min(ca.z, cb.z) < BEHIND) return false;
   vec2 p0 = project(ca), p1 = project(cb);
   float len = length(p1 - p0);
   vec2 dir = (p1 - p0) / max(len, 1e-3);
@@ -89,8 +92,10 @@ bool lineSegment(out vec2 s, out vec2 e, out float fade, out float hover) {
 /** Where each field sits in a segment's attributes (sketch.js builds them; hover.js reads them). */
 export const SEG_LAYOUT = { stride: 12, from: 0, to: 3, centre: 6, order: 9, index: 10, culture: 11 };
 
-// Sky culture menu label → its index in sky.js's CULTURES, looked up per frame.
-const CULTURE_OF = new Map(SKY_CULTURES.map((c) => [c.label, CULTURES.indexOf(c.culture)]));
+/** Sky culture menu label → its index in sky.js's CULTURES (a segment's culture). */
+export const CULTURE_OF = new Map(SKY_CULTURES.map((c) => [c.label, CULTURES.indexOf(c.culture)]));
+// The cross-fade: real time at the last frame (−1 = none yet, so the first frame lands at once).
+let cultureRt = -1;
 
 export default {
   maxMeteors: MAX_METEORS,
@@ -112,7 +117,7 @@ export default {
     f_glow: 2,        // the twilight gradient's length and its top's altitude now, degrees
     f_lines: 2,       // dusk gate on tracing in, dawn gate on fading (0–1 each)
     f_hover: 4,       // hovered constellation's index and highlight (0–1), then the one easing out (index −1 = none)
-    f_culture: 1,     // the sky culture drawn (index in sky.js CULTURES)
+    f_cultures: [CULTURES.length], // how much each sky culture shows (0–1), by its index in sky.js CULTURES
     f_meteor: [MAX_METEORS * METEOR_FIELDS],
   },
 
@@ -134,7 +139,15 @@ export default {
     f.f_sky[1] = Math.PI + sunHour; // azimuth: south at the peak, west after
     f.f_sky[2] = P.nightLimit.value + (P.twilightLimit.value - P.nightLimit.value) * tw;
 
-    f.f_culture[0] = CULTURE_OF.get(P.skyCulture.value); // a select only ever holds one of its options
+    // The picked culture eases in over Fade and the rest ease out, each on its own, so picking
+    // another mid-fade carries on from what's showing.
+    const picked = CULTURE_OF.get(P.skyCulture.value); // a select only ever holds one of its options
+    const step = cultureRt < 0 ? 1 : Math.max(rt - cultureRt, 0) / Math.max(P.cultureFade.value, 1e-3);
+    cultureRt = rt;
+    for (let i = 0; i < f.f_cultures.length; i++) {
+      const w = f.f_cultures[i];
+      f.f_cultures[i] = i === picked ? Math.min(w + step, 1) : Math.max(w - step, 0);
+    }
 
     const gate = 1 - smoothstep(0, P.lineTwilight.value, tw);
     f.f_lines[0] = phase >= 0 ? gate : 1; // dusk: constellations wait for the dark to trace in
