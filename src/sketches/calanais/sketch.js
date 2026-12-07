@@ -12,14 +12,13 @@ import { createPicker } from '../../kit/picker.js';
 import { rng } from '../../kit/random.js';
 import { LABELS, layout, outline } from './stones.js';
 import { moonrises, CYCLE_DAYS } from './lunar.js';
-import { ENTRIES, GLYPHS } from './annual.js';
+import { ENTRIES, YEAR_ROUND, KEYS, GLYPHS, SPOTS } from './annual.js';
 import { POEM } from './poem.js';
 import { SWATCHES } from './swatches.js';
 
 const TAU = Math.PI * 2;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONO = 'ui-monospace, Menlo, monospace';
-const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 /** Under this width (CSS px), a phone: the words go top centre, clear of the picker. */
 const PHONE = 700;
 /** Space kept clear of the picker under the swatches and the words (CSS px). */
@@ -50,6 +49,9 @@ export default function create({ canvas, P, model, set, capture }) {
 
   // --- Data, worked out once ---
   const plan = layout();
+  /** @type {Float32Array[]} */
+  const shapes = [];
+  const lift = new Float32Array(plan.stones.length);
   const rises = moonrises();
   const total = Math.round(CYCLE_DAYS).toLocaleString('en-GB');
   const dayText = new Array(rises.n);
@@ -62,17 +64,60 @@ export default function create({ canvas, P, model, set, capture }) {
   }
   const distMean = distSum / rises.n;
 
-  const N = ENTRIES.length;
-  const glyphs = ENTRIES.map((e) => new Path2D(GLYPHS[e[3]]));
-  const spanFrom = new Float32Array(N), spanLen = new Float32Array(N), mid = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    spanFrom[i] = (ENTRIES[i][1] - 1) % 12;
-    spanLen[i] = ENTRIES[i][2] - ENTRIES[i][1];
-    mid[i] = (((spanFrom[i] + spanLen[i] / 2) % 12) / 12) * TAU;
+  // The year: every drawing on the ring, whatever kind. kind 0: in season from spanFrom for
+  // spanLen months; 1: year-round; 2: a month's larger drawing.
+  /** @type {{ words: string, kind: number, line: Path2D, wash: Path2D[], colour: string[] }[]} */
+  const items = [];
+  for (const [words, from, to, glyph, colour] of ENTRIES) {
+    const g = GLYPHS[glyph];
+    items.push({ words, kind: 0, line: new Path2D(g.line), wash: [new Path2D(g.wash)], colour: [colour || g.colour], from, to });
   }
-  // Round the ring in date order; the spacing pushes neighbours apart from there.
-  const order = Array.from({ length: N }, (_, i) => i).sort((a, b) => mid[a] - mid[b]);
-  const angle = new Float32Array(N);
+  for (const [words, glyph, colour] of YEAR_ROUND) {
+    const g = GLYPHS[glyph];
+    items.push({ words, kind: 1, line: new Path2D(g.line), wash: [new Path2D(g.wash)], colour: [colour || g.colour], from: 1, to: 13 });
+  }
+  for (const [month, words, spot] of KEYS) {
+    const g = SPOTS[spot];
+    items.push({ words, kind: 2, line: new Path2D(g.line), wash: g.wash.map((q) => new Path2D(q[0])), colour: g.wash.map((q) => q[1]), from: month, to: month + 1 });
+  }
+  const N = items.length;
+  const spanFrom = new Float32Array(N), spanLen = new Float32Array(N), date = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    spanFrom[i] = (items[i].from - 1) % 12;
+    spanLen[i] = items[i].to - items[i].from;
+    date[i] = (((spanFrom[i] + spanLen[i] / 2) % 12) / 12) * TAU;
+  }
+  // The year-round ones have no date: each goes in the middle of the widest gap left.
+  {
+    const taken = [];
+    for (let i = 0; i < N; i++) if (items[i].kind !== 1) taken.push(date[i]);
+    for (let i = 0; i < N; i++) {
+      if (items[i].kind !== 1) continue;
+      taken.sort((p, q) => p - q);
+      let at = 0, widest = -1;
+      for (let k = 0; k < taken.length; k++) {
+        const next = k + 1 < taken.length ? taken[k + 1] : taken[0] + TAU;
+        if (next - taken[k] > widest) { widest = next - taken[k]; at = (taken[k] + widest / 2) % TAU; }
+      }
+      date[i] = at;
+      taken.push(at);
+    }
+  }
+  // Placed from the biggest down, each as near its date as it fits.
+  const order = Array.from({ length: N }, (_, i) => i).sort((p, q) => (items[q].kind === 2) - (items[p].kind === 2) || date[p] - date[q]);
+  const angle = new Float32Array(N), radius = new Float32Array(N), size = new Float32Array(N);
+  let seasonR = 1, ringOut = 1;
+
+  // The year's hand: where it is (months from the start of January), and the pointer over the ring.
+  let month = P.startMonth.value - 1;
+  let pointerIn = false, pointerX = 0, pointerY = 0;
+  canvas.addEventListener('pointermove', (e) => {
+    const box = canvas.getBoundingClientRect();
+    pointerX = ((e.clientX - box.left) * w) / box.width;
+    pointerY = ((e.clientY - box.top) * h) / box.height;
+    pointerIn = true;
+  });
+  canvas.addEventListener('pointerleave', () => { pointerIn = false; });
 
   // The tabs, and which version of the plan each one wants.
   const TABS = /** @type {string[]} */ (P.perspective.options);
@@ -118,17 +163,18 @@ export default function create({ canvas, P, model, set, capture }) {
     mpp = half / P.planMetres.value;
     phone = w / px < PHONE;
     fontSmall = `${11 * px}px ${MONO}`;
-    fontWords = `italic 300 ${15 * px}px ${SERIF}`;
-    fontPoem = `italic 300 ${P.poemSize.value * px}px ${SERIF}`;
+    fontWords = `${14 * px}px ${MONO}`;
+    fontPoem = `${P.poemSize.value * px}px ${MONO}`;
     for (const c of [back.c, front.c, bandLayer]) {
       c.width = w;
       c.height = h;
     }
+    shapeStones();
     frontKey = planKey(P.perspective.value);
     planFade = 1;
     paintPlan(front.g, frontKey);
     drawBand();
-    spreadGlyphs();
+    placeItems();
     measurePoem();
   }
 
@@ -172,15 +218,13 @@ export default function create({ canvas, P, model, set, capture }) {
 
     // Each stone seen from a point above the centre of the circle: its top larger and further
     // out than its foot, the further out and the taller it is, and contours up its sides.
-    const r = rng(11);
     const eye = P.eyeHeight.value, lines = P.contourLines.value;
-    for (const s of plan.stones) {
-      const o = outline({ ...s, w: s.w * P.stoneScale.value, d: s.d * P.stoneScale.value }, r, P.stoneRough.value);
+    for (let n = 0; n < plan.stones.length; n++) {
+      const s = plan.stones[n], o = shapes[n], f = lift[n];
       const t = tone(s.group);
       if (t <= 0) continue;
       const side = P.sideTone.value * t;
-      const z = Math.min(s.height * P.heightScale.value, eye * 0.9);
-      const f = eye / (eye - z);
+      const z = eye - eye / f;
 
       // The sides: the foot, and a quad from each edge of the foot to the same edge of the top,
       // each wound the same way so they fill as one.
@@ -221,8 +265,46 @@ export default function create({ canvas, P, model, set, capture }) {
       g.fill();
     }
 
-    if (key === 'labels') paintLabels(g);
+    if (key === 'labels') paintLabels(g, ink);
     if (key === 'swatches') paintSwatches(g);
+  }
+
+  /**
+   * Each stone's outline (m) and how much bigger its top is than its foot, seen from Eye height:
+   * the same every rebuild, so the plan and the Moon's sightline agree.
+   */
+  function shapeStones() {
+    const r = rng(11), eye = P.eyeHeight.value;
+    for (let n = 0; n < plan.stones.length; n++) {
+      const s = plan.stones[n];
+      shapes[n] = outline({ ...s, w: s.w * P.stoneScale.value, d: s.d * P.stoneScale.value }, r, P.stoneRough.value);
+      lift[n] = eye / (eye - Math.min(s.height * P.heightScale.value, eye * 0.9));
+    }
+  }
+
+  /**
+   * How far from (x, y) towards the centre of the circle (screen px) the line first meets a stone,
+   * its foot or its top; the whole way if it meets none.
+   */
+  function firstHit(x, y) {
+    const dx = cx - x, dy = cy - y;
+    let best = 1;
+    for (let n = 0; n < shapes.length; n++) {
+      const o = shapes[n];
+      for (let k = 0; k < 2; k++) {
+        const f = k ? lift[n] : 1;
+        for (let i = 0; i < o.length; i += 2) {
+          const j = (i + 2) % o.length;
+          const ax = sx(o[i] * f), ay = sy(o[i + 1] * f), bx = sx(o[j] * f), by = sy(o[j + 1] * f);
+          // Where the sightline crosses edge a–b, as a share u of the sightline and v of the edge.
+          const ex = bx - ax, ey = by - ay, den = dx * ey - dy * ex;
+          if (den === 0) continue;
+          const u = ((ax - x) * ey - (ay - y) * ex) / den, v = ((ax - x) * dy - (ay - y) * dx) / den;
+          if (u > 0 && u < best && v >= 0 && v <= 1) best = u;
+        }
+      }
+    }
+    return best;
   }
 
   /** Add a stone's outline to the path, `f` times as far from the centre. */
@@ -233,8 +315,8 @@ export default function create({ canvas, P, model, set, capture }) {
   }
 
   /** Each part's name, at the end of a fine line running north-east or south-west from it. */
-  function paintLabels(g) {
-    const ink = P.ink.value, gap = 4 * px, diag = Math.SQRT1_2;
+  function paintLabels(g, ink) {
+    const gap = 4 * px, diag = Math.SQRT1_2;
     g.strokeStyle = ink;
     g.fillStyle = ink;
     g.lineWidth = P.lineWidth.value * px;
@@ -286,7 +368,7 @@ export default function create({ canvas, P, model, set, capture }) {
       g.fillStyle = ink;
       g.font = `${S * 0.3}px ${MONO}`;
       g.fillText(letter, x, y + S * 0.4);
-      g.font = `italic 300 ${S * 0.38}px ${SERIF}`;
+      g.font = `${S * 0.34}px ${MONO}`;
       g.fillText(name, x + S * 0.4, y + S * 0.4);
       let cx0 = x;
       colours.forEach((hex, i) => {
@@ -369,24 +451,42 @@ export default function create({ canvas, P, model, set, capture }) {
     bandH = Math.max(1, Math.min(h, Math.ceil(y1 + r + 1)) - bandY);
   }
 
-  /** Spread the drawings round the ring from their dates until neighbours are Spacing apart. */
-  function spreadGlyphs() {
-    for (let i = 0; i < N; i++) angle[i] = mid[i];
-    const gap = (P.glyphGap.value * Math.PI) / 180;
-    for (let pass = 0; pass < 400; pass++) {
-      let moved = false;
-      for (let k = 0; k < N; k++) {
-        const a = order[k], b = order[(k + 1) % N];
-        const d = (angle[b] - angle[a] + TAU) % TAU;
-        if (d < gap - 1e-6) {
-          const push = (gap - d) / 2;
-          angle[a] -= push;
-          angle[b] += push;
-          moved = true;
+  /**
+   * Where each drawing sits: the months' larger ones on the ring at the middle of their month, then
+   * the rest as near their date as they'll go, in rows either side of the ring, moving along it
+   * only when every row is full there.
+   */
+  function placeItems() {
+    // Smaller on a small screen, so the rows still fit.
+    const k = Math.min(1, Math.max(0.6, half / px / 380));
+    const gs = P.glyphSize.value * px * k, ks = P.spotSize.value * px * k, gap = P.glyphGap.value * px;
+    const R = P.ringRadius.value * half, step = gs * P.rowSpacing.value;
+    const rows = [0, 1, -1, 2, -2];
+    const fits = (n, q, rr) => {
+      const x = Math.sin(q) * rr, y = Math.cos(q) * rr;
+      for (let m = 0; m < n; m++) {
+        const o = order[m];
+        if (Math.hypot(x - Math.sin(angle[o]) * radius[o], y - Math.cos(angle[o]) * radius[o]) < size[o] + size[order[n]] + gap) return false;
+      }
+      return true;
+    };
+    for (let n = 0; n < N; n++) {
+      const i = order[n];
+      size[i] = items[i].kind === 2 ? ks : gs;
+      angle[i] = date[i];
+      radius[i] = R;
+      if (items[i].kind === 2) continue;
+      search: for (let s = 0; s <= 40; s++) {
+        for (const row of rows) {
+          for (const sign of s ? [1, -1] : [1]) {
+            const q = date[i] + sign * s * 0.006, rr = R + row * step;
+            if (fits(n, q, rr)) { angle[i] = q; radius[i] = rr; break search; }
+          }
         }
       }
-      if (!moved) break;
     }
+    seasonR = R - 2 * step - gs - P.seasonInset.value * px - (P.seasonWidth.value * px) / 2;
+    ringOut = R + 2 * step + gs;
   }
 
   // --- The picker and the cross-fade ---
@@ -427,12 +527,21 @@ export default function create({ canvas, P, model, set, capture }) {
       ctx.fill();
     }
 
-    // The sightline from the centre of the circle.
+    // The sightline from the centre of the circle, firmer from the Moon to the first stone in
+    // its way (or the whole way, when it finds a gap).
     ctx.globalAlpha = a * P.sightOpacity.value;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(x, y);
     ctx.stroke();
+    const hit = firstHit(x, y);
+    ctx.globalAlpha = a * P.sightFirm.value;
+    ctx.lineWidth = lw * P.sightFirmWidth.value;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (cx - x) * hit, y + (cy - y) * hit);
+    ctx.stroke();
+    ctx.lineWidth = lw;
 
     // The Moon, its lit side towards the Sun.
     const r = P.moonSize.value * px * (distMean / dist);
@@ -451,57 +560,98 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.fill();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    words(a, dayText[i], '');
+    words(a, dayText[i], '', ink);
   }
 
-  function drawAnnual(t, a) {
+  /**
+   * Move the year's hand: round at Year (s) a turn, or, while the pointer is over the ring, to the
+   * pointer, from where it carries on once the pointer leaves.
+   */
+  function turnYear(dt, rdt, a) {
+    const dx = pointerX - cx, dy = pointerY - cy, d = Math.hypot(dx, dy);
+    if (pointerIn && a > 0.5 && d > seasonR - P.seasonWidth.value * px && d < ringOut + 20 * px) {
+      const to = (((Math.atan2(dx, -dy) / TAU) * 12) % 12 + 12) % 12;
+      const by = ((((to - month + 6) % 12) + 12) % 12) - 6;
+      month += by * (1 - Math.exp(-rdt * P.hoverFollow.value));
+    } else {
+      month += (dt / P.yearSeconds.value) * 12;
+    }
+    month = ((month % 12) + 12) % 12;
+  }
+
+  function drawAnnual(a) {
     const ink = P.ink.value, lw = P.lineWidth.value * px;
-    const month = (((P.startMonth.value - 1 + (Math.max(0, t) / P.yearSeconds.value) * 12) % 12) + 12) % 12;
     const hand = (month / 12) * TAU;
-    const r = P.ringRadius.value * half;
-    const gs = P.glyphSize.value * px;
     ctx.strokeStyle = ink;
     ctx.lineWidth = lw;
 
-    // Ticks between the months, and the hand.
+    // The seasons, a quarter each from March, in the colour of something at its height then.
+    const sw = P.seasonWidth.value * px, nick = (P.seasonGap.value * Math.PI) / 180;
+    ctx.globalAlpha = a * P.seasonOpacity.value;
+    ctx.lineWidth = sw;
+    for (let k = 0; k < 4; k++) {
+      ctx.strokeStyle = k === 0 ? P.seasonSpring.value : k === 1 ? P.seasonSummer.value : k === 2 ? P.seasonAutumn.value : P.seasonWinter.value;
+      const q0 = ((2 + 3 * k) / 12) * TAU - Math.PI / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, seasonR, q0 + nick / 2, q0 + TAU / 4 - nick / 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = lw;
+
+    // Ticks between the months, across the seasons, and the hand.
     ctx.globalAlpha = a * P.tickOpacity.value;
     ctx.beginPath();
     for (let m = 0; m < 12; m++) {
       const q = (m / 12) * TAU, sn = Math.sin(q), cs = Math.cos(q);
-      ctx.moveTo(cx + sn * (r - gs * 2.2), cy - cs * (r - gs * 2.2));
-      ctx.lineTo(cx + sn * (r - gs * 1.6), cy - cs * (r - gs * 1.6));
+      ctx.moveTo(cx + sn * (seasonR - sw * 0.7), cy - cs * (seasonR - sw * 0.7));
+      ctx.lineTo(cx + sn * (seasonR + sw * 0.7), cy - cs * (seasonR + sw * 0.7));
     }
     ctx.stroke();
     ctx.globalAlpha = a * P.handOpacity.value;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.sin(hand) * (r - gs * 1.6), cy - Math.cos(hand) * (r - gs * 1.6));
+    ctx.lineTo(cx + Math.sin(hand) * seasonR, cy - Math.cos(hand) * seasonR);
     ctx.stroke();
 
-    // The drawings, bright in their season. The last one the hand passed names itself.
-    const rest = P.glyphRest.value, reach = P.seasonReach.value;
+    // The drawings, bright in their season: a wash of colour a little off the line, then the
+    // line. The last one the hand passed names itself.
+    const rest = P.glyphRest.value, reach = P.seasonReach.value, glow = P.yearRoundGlow.value;
+    const wash = P.washOpacity.value, shift = P.washShift.value * px;
     let passed = -1, passedBy = TAU;
     for (let i = 0; i < N; i++) {
-      const into = (month - spanFrom[i] + 12) % 12;
-      const out = into <= spanLen[i] ? 0 : Math.min(into - spanLen[i], 12 - into);
-      const on = 1 - smooth(out / reach);
-      const q = angle[i];
+      const it = items[i];
+      let on = glow;
+      if (it.kind !== 1) {
+        const into = (month - spanFrom[i] + 12) % 12;
+        const out = into <= spanLen[i] ? 0 : Math.min(into - spanLen[i], 12 - into);
+        on = 1 - smooth(out / reach);
+      }
+      const q = angle[i], x = cx + Math.sin(q) * radius[i], y = cy - Math.cos(q) * radius[i], sz = size[i];
       const behind = (hand - q + 2 * TAU) % TAU;
       if (behind < passedBy) { passedBy = behind; passed = i; }
-      ctx.globalAlpha = a * (rest + (1 - rest) * on);
-      ctx.setTransform(gs, 0, 0, gs, cx + Math.sin(q) * r, cy - Math.cos(q) * r);
-      ctx.lineWidth = lw / gs;
-      ctx.stroke(glyphs[i]);
+      const b = a * (rest + (1 - rest) * on);
+      ctx.setTransform(sz, 0, 0, sz, x + shift, y + shift);
+      ctx.globalAlpha = b * wash;
+      for (let k = 0; k < it.wash.length; k++) {
+        ctx.fillStyle = it.colour[k];
+        ctx.fill(it.wash[k]);
+      }
+      ctx.setTransform(sz, 0, 0, sz, x, y);
+      ctx.globalAlpha = b;
+      ctx.lineWidth = lw / sz;
+      ctx.stroke(it.line);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineWidth = lw;
 
-    words(a, MONTHS[Math.floor(month)], passed < 0 ? '' : ENTRIES[passed][0]);
+    words(a, MONTHS[Math.floor(month)], passed < 0 ? '' : items[passed].words, ink);
   }
 
   /** The perspective's words: bottom left above the picker, or top centre on a phone. */
-  function words(a, small, big) {
+  function words(a, small, big, ink) {
     const m = 14 * px, foot = h - BAR * px;
-    ctx.fillStyle = P.ink.value;
+    ctx.fillStyle = ink;
     ctx.textAlign = phone ? 'center' : 'left';
     const x = phone ? w / 2 : m;
     ctx.globalAlpha = a * P.textOpacity.value * 0.75;
@@ -549,7 +699,7 @@ export default function create({ canvas, P, model, set, capture }) {
       h = height;
       px = pxRatio;
     },
-    frame(t, _dt, _rt, rdt) {
+    frame(t, dt, _rt, rdt) {
       if (model.version !== builtVersion || w !== builtW || h !== builtH) rebuild();
       picker?.sync();
 
@@ -557,6 +707,7 @@ export default function create({ canvas, P, model, set, capture }) {
       const step = P.perspectiveFade.value > 0 ? rdt / P.perspectiveFade.value : 1;
       const tab = TABS.indexOf(String(P.perspective.value));
       for (let i = 0; i < weights.length; i++) weights[i] = Math.min(1, Math.max(0, weights[i] + (i === tab ? step : -step)));
+      turnYear(dt, rdt, weights[TABS.indexOf('Annual')]);
 
       // A new plan: what's on screen becomes the back (folding a half-done fade into it), and the
       // new one fades in over it.
@@ -586,8 +737,8 @@ export default function create({ canvas, P, model, set, capture }) {
       for (let i = 0; i < weights.length; i++) {
         if (weights[i] <= 0) continue;
         const a = smooth(weights[i]);
-        if (TABS[i] === 'Moon') drawMoon(t, a);
-        else if (TABS[i] === 'Annual') drawAnnual(t, a);
+        if (TABS[i] === 'Moonrise') drawMoon(t, a);
+        else if (TABS[i] === 'Annual') drawAnnual(a);
         else if (TABS[i] === 'Poem') drawPoem(t, a);
       }
       ctx.globalAlpha = 1;
