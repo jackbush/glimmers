@@ -1,9 +1,9 @@
 // Calanais — the stones of Calanais I in plan, mapped against what the bar at the bottom picks.
-// Plan: the stones with their parts named. Moon: every
+// Plan: the stones with their parts named. Moonrise: every
 // moonrise from one major standstill to the next, each at its real bearing from the stones,
 // further out the further away the Moon is, lit as it really was. Annual: the year on Lewis as a
-// ring of small drawings, brightening in their season. Poem: words going round the ring. Swatches:
-// colours from what lives there.
+// ring of small drawings. Poem: words going round the ring. Wobble: north going round among the
+// stars over the 25,772 years of the Earth's wobble. Swatches: colours from what lives there.
 // Canvas 2D. The plan (whichever version the tab wants) and the band of every moonrise are drawn
 // into their own canvases only when a param, the size or the tab changes; each frame copies them
 // and draws what moves. Switching tabs cross-fades the old plan into the new one.
@@ -15,8 +15,10 @@ import { moonrises, CYCLE_DAYS } from './lunar.js';
 import { ENTRIES, YEAR_ROUND, KEYS, GLYPHS, SPOTS } from './annual.js';
 import { POEM } from './poem.js';
 import { SWATCHES } from './swatches.js';
+import { CENTURIES, PERIOD, TILT, fromNorth, northAt, wobbleSky } from './wobble.js';
 
 const TAU = Math.PI * 2;
+const D = Math.PI / 180;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONO = 'ui-monospace, Menlo, monospace';
 /** Under this width (CSS px), a phone: the words go top centre, clear of the picker. */
@@ -102,7 +104,7 @@ export default function create({ canvas, P, model, set, capture }) {
   // Placed from the biggest down, each as near its date as it fits.
   const order = Array.from({ length: N }, (_, i) => i).sort((p, q) => (items[q].kind === 2) - (items[p].kind === 2) || date[p] - date[q]);
   const angle = new Float32Array(N), radius = new Float32Array(N), size = new Float32Array(N);
-  let seasonR = 1, ringOut = 1;
+  let seasonR = 1, ringIn = 1;
   // The arc that turns with the hand, drawn once pointing up (see paintArc).
   const arcSprite = document.createElement('canvas');
 
@@ -117,9 +119,12 @@ export default function create({ canvas, P, model, set, capture }) {
   });
   canvas.addEventListener('pointerleave', () => { pointerIn = false; });
 
+  // The sky for Wobble.
+  const sky = wobbleSky();
+
   // The tabs, and which version of the plan each one wants.
   const TABS = /** @type {string[]} */ (P.perspective.options);
-  const planKey = (tab) => (tab === 'Plan' ? 'labels' : tab === 'Swatches' ? 'swatches' : '');
+  const planKey = (tab) => (tab === 'Plan' ? 'labels' : tab === 'Wobble' ? 'wobble' : tab === 'Swatches' ? 'swatches' : '');
 
   // The poem, a letter at a time, with a gap before it comes round again.
   const poemChars = Array.from(`${POEM}      `);
@@ -144,12 +149,15 @@ export default function create({ canvas, P, model, set, capture }) {
   let builtVersion = -1, builtW = 0, builtH = 0;
   // The band's bounding box, so each frame copies only that much of it.
   let bandX = 0, bandY = 0, bandW = 1, bandH = 1;
-  let cx = 0, cy = 0, half = 1, mpp = 1, phone = false;
+  let cx = 0, cy = 0, half = 1, mpp = 1, degree = 1, phone = false;
   let fontSmall = '', fontWords = '', fontPoem = '';
 
   /** Screen position of a plan point in metres (y north). */
   const sx = (x) => cx + x * mpp;
   const sy = (y) => cy - y * mpp;
+  /** Screen position of ecliptic (l, b) for Wobble: the pole of the ecliptic over the centre of the circle, as the sky looks overhead. */
+  const ex = (l, b) => cx + (90 - b) * degree * Math.cos(l * D);
+  const ey = (l, b) => cy - (90 - b) * degree * Math.sin(l * D);
 
   function rebuild() {
     builtVersion = model.version;
@@ -159,6 +167,7 @@ export default function create({ canvas, P, model, set, capture }) {
     cy = h / 2;
     half = Math.min(w, h) / 2;
     mpp = half / P.planMetres.value;
+    degree = half / P.fieldDegrees.value;
     phone = w / px < PHONE;
     fontSmall = `${11 * px}px ${MONO}`;
     fontWords = `${14 * px}px ${MONO}`;
@@ -177,18 +186,20 @@ export default function create({ canvas, P, model, set, capture }) {
   }
 
   /**
-   * One version of the plan, `key` '' for the stones alone, 'labels' with their names or
-   * 'swatches' faint behind the swatches.
+   * One version of the plan, `key` '' for the stones alone, 'labels' with their names, 'wobble'
+   * faint over the sky, or 'swatches' faint behind the swatches.
    */
   function paintPlan(g, key) {
     const bg = P.background.value, ink = P.ink.value, lw = P.lineWidth.value * px;
     // The circle first, the avenue and rows after it, the cairn faint.
     const base = (group) => (group === 'circle' ? 1 : group === 'cairn' ? P.cairnOpacity.value : P.pathTone.value);
-    const tone = (group) => base(group) * (key === 'swatches' ? P.swatchBack.value : 1);
+    const dim = key === 'swatches' ? P.swatchBack.value : key === 'wobble' ? P.wobbleStones.value : 1;
+    const tone = (group) => base(group) * dim;
 
     g.globalAlpha = 1;
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
+    if (key === 'wobble') paintSky(g, ink, lw);
     g.strokeStyle = ink;
     g.lineWidth = lw;
     g.lineJoin = 'round';
@@ -265,6 +276,53 @@ export default function create({ canvas, P, model, set, capture }) {
 
     if (key === 'labels') paintLabels(g, ink);
     if (key === 'swatches') paintSwatches(g);
+  }
+
+  /** Wobble's sky: the constellations, the stars, north's path (a dot a century) and a ring round each named star. */
+  function paintSky(g, ink, lw) {
+    const reach = Math.hypot(w, h) / 2 / degree + 2;
+    g.fillStyle = ink;
+    g.strokeStyle = ink;
+    g.lineWidth = lw;
+    const L = sky.lines;
+    g.globalAlpha = P.constellationOpacity.value;
+    g.beginPath();
+    for (let i = 0; i < L.length; i += 4) {
+      if (90 - L[i + 1] > reach && 90 - L[i + 3] > reach) continue;
+      g.moveTo(ex(L[i], L[i + 1]), ey(L[i], L[i + 1]));
+      g.lineTo(ex(L[i + 2], L[i + 3]), ey(L[i + 2], L[i + 3]));
+    }
+    g.stroke();
+
+    g.globalAlpha = P.starOpacity.value;
+    g.beginPath();
+    for (let i = 0; i < sky.starL.length; i++) {
+      const mag = sky.starMag[i];
+      if (mag > P.starLimit.value || 90 - sky.starB[i] > reach) continue;
+      const r = Math.max(P.starSmallest.value, P.starSize.value * Math.pow(10, -0.13 * mag)) * px;
+      const x = ex(sky.starL[i], sky.starB[i]), y = ey(sky.starL[i], sky.starB[i]);
+      g.moveTo(x + r, y);
+      g.arc(x, y, r, 0, TAU);
+    }
+    g.fill();
+
+    g.globalAlpha = P.northPathOpacity.value;
+    g.beginPath();
+    const dots = P.northPathDots.value, dr = P.northPathDot.value * px, R = TILT * degree;
+    for (let k = 0; k < dots; k++) {
+      const q = (k / dots) * TAU, x = cx + Math.cos(q) * R, y = cy - Math.sin(q) * R;
+      g.moveTo(x + dr, y);
+      g.arc(x, y, dr, 0, TAU);
+    }
+    g.fill();
+    g.beginPath();
+    for (let k = 0; k < sky.names.length; k++) {
+      const x = ex(sky.nameL[k], sky.nameB[k]), y = ey(sky.nameL[k], sky.nameB[k]), rr = 6 * px;
+      g.moveTo(x + rr, y);
+      g.arc(x, y, rr, 0, TAU);
+    }
+    g.stroke();
+    g.globalAlpha = 1;
   }
 
   /**
@@ -483,18 +541,18 @@ export default function create({ canvas, P, model, set, capture }) {
         }
       }
     }
-    seasonR = R - 2 * step - gs - P.seasonInset.value * px - (P.seasonWidth.value * px) / 2;
-    ringOut = R + 2 * step + gs;
+    ringIn = R - 2 * step - gs;
+    seasonR = R + 2 * step + gs + P.seasonInset.value * px + (P.seasonWidth.value * px) / 2;
     paintArc();
   }
 
   /**
-   * The arc pointing straight up from the middle of a square canvas: from the outer edge of the
-   * seasons to past the outermost row, faded at its sides (a conic gradient) and towards its outer
+   * The arc pointing straight up from the middle of a square canvas: from inside the innermost row
+   * to the inner edge of the seasons, faded at its sides (a conic gradient) and towards its inner
    * edge (a radial one, cut in).
    */
   function paintArc() {
-    const inner = seasonR + (P.seasonWidth.value * px) / 2, outer = ringOut + P.highlightReach.value * px;
+    const inner = Math.max(0, ringIn - P.highlightReach.value * px), outer = seasonR - (P.seasonWidth.value * px) / 2;
     const size = Math.ceil(outer * 2 + 4);
     arcSprite.width = size;
     arcSprite.height = size;
@@ -515,9 +573,9 @@ export default function create({ canvas, P, model, set, capture }) {
     g.arc(0, 0, inner, -Math.PI / 2 + all / 2, -Math.PI / 2 - all / 2, true);
     g.fill();
     const fade = g.createRadialGradient(0, 0, inner, 0, 0, outer);
-    fade.addColorStop(0, '#000');
-    fade.addColorStop(Math.max(0, 1 - (P.highlightSoft.value * px) / (outer - inner)), '#000');
-    fade.addColorStop(1, 'rgba(0,0,0,0)');
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(Math.min(1, (P.highlightSoft.value * px) / (outer - inner)), '#000');
+    fade.addColorStop(1, '#000');
     g.globalCompositeOperation = 'destination-in';
     g.fillStyle = fade;
     g.fillRect(-size / 2, -size / 2, size, size);
@@ -603,7 +661,7 @@ export default function create({ canvas, P, model, set, capture }) {
    */
   function turnYear(dt, rdt, a) {
     const dx = pointerX - cx, dy = pointerY - cy, d = Math.hypot(dx, dy);
-    if (pointerIn && a > 0.5 && d > seasonR - P.seasonWidth.value * px && d < ringOut + 20 * px) {
+    if (pointerIn && a > 0.5 && d > ringIn - 20 * px && d < seasonR + P.seasonWidth.value * px) {
       const to = (((Math.atan2(dx, -dy) / TAU) * 12) % 12 + 12) % 12;
       const by = ((((to - month + 6) % 12) + 12) % 12) - 6;
       month += by * (1 - Math.exp(-rdt * P.hoverFollow.value));
@@ -633,7 +691,7 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.strokeStyle = ink;
     ctx.lineWidth = lw;
 
-    // Ticks between the months, across the seasons, and the hand.
+    // Ticks between the months, across the seasons, and the hand, up to where the arc starts.
     ctx.globalAlpha = a * P.tickOpacity.value;
     ctx.beginPath();
     for (let m = 0; m < 12; m++) {
@@ -645,11 +703,12 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.globalAlpha = a * P.handOpacity.value;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.sin(hand) * seasonR, cy - Math.cos(hand) * seasonR);
+    const tip = Math.max(0, ringIn - P.highlightReach.value * px);
+    ctx.lineTo(cx + Math.sin(hand) * tip, cy - Math.cos(hand) * tip);
     ctx.stroke();
 
-    // A dark arc out from the seasons, centred on the hand and turning with it, soft at its sides
-    // and outer edge. The last drawing the hand passed names itself.
+    // A dark arc in from the seasons, centred on the hand and turning with it, soft at its sides
+    // and inner edge. The last drawing the hand passed names itself.
     ctx.globalAlpha = a;
     ctx.setTransform(Math.cos(hand), Math.sin(hand), -Math.sin(hand), Math.cos(hand), cx, cy);
     ctx.drawImage(arcSprite, -arcSprite.width / 2, -arcSprite.height / 2);
@@ -680,6 +739,60 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.lineWidth = lw;
 
     words(a, MONTHS[Math.floor(month)], items[passed].words, ink);
+  }
+
+  /**
+   * North going round the pole of the ecliptic a century every Per century (s), from Start year,
+   * with a trail of the latest centuries and the names of the stars it passes.
+   */
+  function drawWobble(t, a) {
+    const ink = P.ink.value, lw = P.lineWidth.value * px, R = TILT * degree;
+    const into = ((((P.startYear.value - sky.start) + (Math.max(0, t) / P.centurySeconds.value) * 100) % PERIOD) + PERIOD) % PERIOD;
+    const year = sky.start + into, c = Math.min(CENTURIES - 1, Math.floor(into / 100));
+    const nl = northAt(year) * D, x = cx + Math.cos(nl) * R, y = cy - Math.sin(nl) * R;
+    ctx.fillStyle = ink;
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = lw;
+
+    // A dot for each of the latest centuries, fading with age.
+    const trail = P.northTrail.value, dot = P.northTrailDot.value * px;
+    for (let k = 0; k < trail; k++) {
+      const q = northAt(sky.start + (c - k) * 100) * D;
+      ctx.globalAlpha = a * P.northTrailOpacity.value * (1 - k / trail);
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(q) * R, cy - Math.sin(q) * R, dot, 0, TAU);
+      ctx.fill();
+    }
+
+    // The axis from the middle, and north.
+    ctx.globalAlpha = a * P.northAxisOpacity.value;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.beginPath();
+    ctx.arc(x, y, P.northSize.value * px, 0, TAU);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 1.2 * px, 0, TAU);
+    ctx.fill();
+
+    // The stars' names, the nearest brightest.
+    let near = 0, nd = 180;
+    for (let k = 0; k < sky.names.length; k++) {
+      const d = fromNorth(year, sky.nameL[k], sky.nameB[k]);
+      if (d < nd) { nd = d; near = k; }
+    }
+    ctx.font = fontSmall;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    for (let k = 0; k < sky.names.length; k++) {
+      ctx.globalAlpha = a * (k === near ? P.starNameNear.value : P.starNameOpacity.value);
+      ctx.fillText(sky.names[k], ex(sky.nameL[k], sky.nameB[k]) + 10 * px, ey(sky.nameL[k], sky.nameB[k]));
+    }
+
+    words(a, sky.counter[c], sky.heading[c], ink);
   }
 
   /** The perspective's words: bottom left above the picker, or top centre on a phone. */
@@ -774,6 +887,7 @@ export default function create({ canvas, P, model, set, capture }) {
         if (TABS[i] === 'Moonrise') drawMoon(t, a);
         else if (TABS[i] === 'Annual') drawAnnual(a);
         else if (TABS[i] === 'Poem') drawPoem(t, a);
+        else if (TABS[i] === 'Wobble') drawWobble(t, a);
       }
       ctx.globalAlpha = 1;
     },
