@@ -106,6 +106,8 @@ export default function create({ canvas, P, model, set, capture }) {
   const order = Array.from({ length: N }, (_, i) => i).sort((p, q) => (items[q].kind === 2) - (items[p].kind === 2) || date[p] - date[q]);
   const angle = new Float32Array(N), radius = new Float32Array(N), size = new Float32Array(N);
   let seasonR = 1, ringIn = 1;
+  /** The arc's fill: from nothing at the centre to Now just outside the circle of stones. */
+  let arcFill = /** @type {CanvasGradient | string} */ ('');
 
   // The year's hand: where it is (months from the start of January), and the pointer over the ring.
   let month = P.startMonth.value - 1;
@@ -525,6 +527,11 @@ export default function create({ canvas, P, model, set, capture }) {
     }
     ringIn = R - 2 * step - gs;
     seasonR = R + 2 * step + gs + P.seasonInset.value * px + (P.seasonWidth.value * px) / 2;
+    // Black is nothing here: the arc is drawn with 'lighten'.
+    const solid = P.highlightSolid.value * mpp;
+    arcFill = ctx.createRadialGradient(cx, cy, 0, cx, cy, solid);
+    arcFill.addColorStop(Math.max(0, 1 - P.highlightFade.value / P.highlightSolid.value), '#000');
+    arcFill.addColorStop(1, P.highlight.value);
   }
 
   // --- The picker and the cross-fade ---
@@ -623,8 +630,22 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.strokeStyle = ink;
     ctx.lineWidth = lw;
 
-    // The seasons, a quarter each from March, in the colour of something at its height then.
+    // A dark arc a month wide from the centre to the seasons, centred on the hand and turning with
+    // it. Drawn with 'lighten', it only shows where the page is darker than it, so it sits behind
+    // the stones too.
     const sw = P.seasonWidth.value * px, nick = (P.seasonGap.value * Math.PI) / 180;
+    const q = hand - Math.PI / 2, outer = seasonR - sw / 2;
+    ctx.globalAlpha = a;
+    ctx.globalCompositeOperation = 'lighten';
+    ctx.fillStyle = arcFill;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, outer, q - TAU / 24, q + TAU / 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    // The seasons, a quarter each from March, in the colour of something at its height then.
     ctx.globalAlpha = a * P.seasonOpacity.value;
     ctx.lineWidth = sw;
     for (let k = 0; k < 4; k++) {
@@ -637,7 +658,7 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.strokeStyle = ink;
     ctx.lineWidth = lw;
 
-    // Ticks between the months, across the seasons, and the hand, up to where the arc starts.
+    // Ticks between the months, across the seasons, and the hand, out to the seasons.
     ctx.globalAlpha = a * P.tickOpacity.value;
     ctx.beginPath();
     for (let m = 0; m < 12; m++) {
@@ -649,19 +670,10 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.globalAlpha = a * P.handOpacity.value;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    const tip = Math.max(0, ringIn - P.highlightReach.value * px);
-    ctx.lineTo(cx + Math.sin(hand) * tip, cy - Math.cos(hand) * tip);
+    ctx.lineTo(cx + Math.sin(hand) * outer, cy - Math.cos(hand) * outer);
     ctx.stroke();
 
-    // A dark arc a month wide, in from the seasons, centred on the hand and turning with it. The
-    // last drawing the hand passed names itself.
-    const q = hand - Math.PI / 2, outer = seasonR - sw / 2;
-    ctx.globalAlpha = a;
-    ctx.fillStyle = P.highlight.value;
-    ctx.beginPath();
-    ctx.arc(cx, cy, outer, q - TAU / 24, q + TAU / 24);
-    ctx.arc(cx, cy, tip, q + TAU / 24, q - TAU / 24, true);
-    ctx.fill();
+    // The last drawing the hand passed names itself.
     let passed = 0, passedBy = TAU;
     for (let i = 0; i < N; i++) {
       const behind = (hand - angle[i] + 2 * TAU) % TAU;
