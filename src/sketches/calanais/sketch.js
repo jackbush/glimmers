@@ -1,5 +1,5 @@
 // Calanais — the stones of Calanais I in plan, mapped against what the bar at the bottom picks.
-// Plan: the stones with their parts named. Moonrise: every
+// Site: the stones with their parts named. Moonrise: every
 // moonrise from one major standstill to the next, each at its real bearing from the stones,
 // further out the further away the Moon is, lit as it really was. Annual: the year on Lewis as a
 // ring of small drawings. Precession: the stars turning under a fixed north over the 25,772 years
@@ -132,7 +132,7 @@ export default function create({ canvas, P, model, set, capture }) {
 
   // The tabs, and which version of the plan each one wants.
   const TABS = /** @type {string[]} */ (P.perspective.options);
-  const planKey = (tab) => (tab === 'Plan' ? 'labels' : tab === 'Precession' ? 'precession' : tab === 'Swatches' ? 'swatches' : '');
+  const planKey = (tab) => (tab === 'Site' ? 'labels' : tab === 'Precession' ? 'precession' : tab === 'Swatches' ? 'swatches' : '');
 
   // The poem, a letter at a time, with a gap before it comes round again.
   const poemChars = Array.from(`${POEM}      `);

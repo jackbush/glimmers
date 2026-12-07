@@ -8,12 +8,12 @@ export default [
   {
     group: 'Perspective',
     params: [
-      { key: 'perspective', label: 'Perspective', type: 'select', onPage: true, value: 'Plan', options: ['Plan', 'Moonrise', 'Annual', 'Precession', 'Poem', 'Swatches'], desc: 'What the bar at the bottom shows: the plan with its parts named, every moonrise from one major standstill to the next, the year on Lewis, the stars turning under north as the Earth wobbles, the poem, or colours from what lives there.' },
+      { key: 'perspective', label: 'Perspective', type: 'select', onPage: true, value: 'Site', options: ['Site', 'Moonrise', 'Annual', 'Precession', 'Poem', 'Swatches'], desc: 'What the bar at the bottom shows: the site with its parts named, every moonrise from one major standstill to the next, the year on Lewis, the stars turning under north as the Earth wobbles, the poem, or colours from what lives there.' },
       { key: 'perspectiveFade', label: 'Fade (s)', value: 1.2, min: 0, max: 5, step: 0.1, desc: 'Seconds one perspective takes to cross-fade into the next. Runs while paused.' },
     ],
   },
   {
-    group: 'Plan',
+    group: 'Site',
     params: [
       { key: 'background', label: 'Background', type: 'color', value: '#000000', desc: 'Page and canvas background.' },
       { key: 'ink', label: 'Ink', type: 'color', value: '#eeebe3', desc: 'The stones, the lines and the words.' },
@@ -28,7 +28,7 @@ export default [
       { key: 'pathTone', label: 'Avenue and rows', value: 0.5, min: 0, max: 1, step: 0.01, desc: 'Brightness of the avenue and the rows next to the circle.' },
       { key: 'cairnOpacity', label: 'Cairn', value: 0.4, min: 0, max: 1, step: 0.01, desc: 'The chambered cairn\'s kerb, dotted, inside the circle.' },
       { key: 'axisOpacity', label: 'Axes', value: 0.14, min: 0, max: 1, step: 0.01, desc: 'The dashed lines along the avenue and the rows.' },
-      { key: 'labelOpacity', label: 'Labels', value: 0.75, min: 0, max: 1, step: 0.01, desc: 'The names of the parts, on the Plan tab.' },
+      { key: 'labelOpacity', label: 'Labels', value: 0.75, min: 0, max: 1, step: 0.01, desc: 'The names of the parts, on the Site tab.' },
       { key: 'leaderOpacity', label: 'Label lines', value: 0.35, min: 0, max: 1, step: 0.01, desc: 'The line from each name to what it names.' },
       { key: 'textOpacity', label: 'Words', value: 0.75, min: 0, max: 1, step: 0.01, desc: 'The words: the day of the cycle, the month and what the hand last passed, the year and where north is heading among the stars, and the swatches\' names.' },
       { key: 'lineWidth', label: 'Line width', value: 0.6, min: 0.25, max: 2, step: 0.05, desc: 'Width of every fine line, in CSS px.' },
