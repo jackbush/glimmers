@@ -1,16 +1,20 @@
-// Calanais — the stones of Calanais I in plan, mapped against one perspective at a time, picked
-// from the bar at the bottom. Moon: every moonrise from one major standstill to the next, each at
-// its real bearing from the stones, further out the further away the Moon is, lit as it really
-// was. Annual: the year on Lewis as a ring of small drawings, brightening in their season.
-// Canvas 2D. The plan and the band of every moonrise are drawn once into their own canvases, and
-// again only when a param or the size changes; each frame copies them (the plan with the
-// background in it, the band only as far as it reaches) and draws what moves.
+// Calanais — the stones of Calanais I in plan, mapped against what the bar at the bottom picks.
+// Plan: the stones with their parts named. Moon: every
+// moonrise from one major standstill to the next, each at its real bearing from the stones,
+// further out the further away the Moon is, lit as it really was. Annual: the year on Lewis as a
+// ring of small drawings, brightening in their season. Poem: words going round the ring. Swatches:
+// colours from what lives there.
+// Canvas 2D. The plan (whichever version the tab wants) and the band of every moonrise are drawn
+// into their own canvases only when a param, the size or the tab changes; each frame copies them
+// and draws what moves. Switching tabs cross-fades the old plan into the new one.
 
 import { createPicker } from '../../kit/picker.js';
 import { rng } from '../../kit/random.js';
-import { layout, outline } from './stones.js';
+import { LABELS, layout, outline } from './stones.js';
 import { moonrises, CYCLE_DAYS } from './lunar.js';
 import { ENTRIES, GLYPHS } from './annual.js';
+import { POEM } from './poem.js';
+import { SWATCHES } from './swatches.js';
 
 const TAU = Math.PI * 2;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -18,6 +22,8 @@ const MONO = 'ui-monospace, Menlo, monospace';
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 /** Under this width (CSS px), a phone: the words go top centre, clear of the picker. */
 const PHONE = 700;
+/** Space kept clear of the picker under the swatches and the words (CSS px). */
+const BAR = 72;
 
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /** The shortest turn from angle a to angle b. */
@@ -29,6 +35,11 @@ const curve = (p0, p1, p2, p3, u) =>
 function curveAngle(a, h, i, j, k, u) {
   const p1 = a[i], p0 = p1 + turn(p1, a[h]), p2 = p1 + turn(p1, a[j]), p3 = p2 + turn(a[j], a[k]);
   return curve(p0, p1, p2, p3, u);
+}
+/** `#rrggbb` a share `t` of the way from a to b, as a CSS colour. */
+function mix(a, b, t) {
+  const c = (i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t);
+  return `rgb(${c(1)},${c(3)},${c(5)})`;
 }
 
 /** @type {import('../../kit/types').Sketch} */
@@ -63,16 +74,35 @@ export default function create({ canvas, P, model, set, capture }) {
   const order = Array.from({ length: N }, (_, i) => i).sort((a, b) => mid[a] - mid[b]);
   const angle = new Float32Array(N);
 
-  // --- Layers drawn only when a param or the size changes ---
-  const planLayer = document.createElement('canvas');
+  // The tabs, and which version of the plan each one wants.
+  const TABS = /** @type {string[]} */ (P.perspective.options);
+  const planKey = (tab) => (tab === 'Plan' ? 'labels' : tab === 'Swatches' ? 'swatches' : '');
+
+  // The poem, a letter at a time, with a gap before it comes round again.
+  const poemChars = Array.from(`${POEM}      `);
+  const poemPos = new Float32Array(poemChars.length);
+  // Each different letter is drawn once into a strip (fillText is slow, and the ring has hundreds);
+  // each frame copies them out. poemX/poemW: each letter's place and width in the strip.
+  const poemX = new Float32Array(poemChars.length), poemW = new Float32Array(poemChars.length);
+  const poemStrip = document.createElement('canvas');
+  const stripCtx = /** @type {CanvasRenderingContext2D} */ (poemStrip.getContext('2d'));
+  let poemLoop = 1, stripH = 1, stripBase = 0;
+
+  // --- Layers drawn only when a param, the size or the tab changes ---
+  // Two plans: the one going (back) and the one coming (front), so a switch can cross-fade.
+  const opaque = () => {
+    const c = document.createElement('canvas');
+    return { c, g: /** @type {CanvasRenderingContext2D} */ (c.getContext('2d', { alpha: false })) };
+  };
+  let back = opaque(), front = opaque();
+  let frontKey = '', planFade = 1;
   const bandLayer = document.createElement('canvas');
-  const planCtx = /** @type {CanvasRenderingContext2D} */ (planLayer.getContext('2d', { alpha: false }));
   const bandCtx = /** @type {CanvasRenderingContext2D} */ (bandLayer.getContext('2d'));
   let builtVersion = -1, builtW = 0, builtH = 0;
   // The band's bounding box, so each frame copies only that much of it.
   let bandX = 0, bandY = 0, bandW = 1, bandH = 1;
   let cx = 0, cy = 0, half = 1, mpp = 1, phone = false;
-  let fontSmall = '', fontWords = '';
+  let fontSmall = '', fontWords = '', fontPoem = '';
 
   /** Screen position of a plan point in metres (y north). */
   const sx = (x) => cx + x * mpp;
@@ -89,36 +119,48 @@ export default function create({ canvas, P, model, set, capture }) {
     phone = w / px < PHONE;
     fontSmall = `${11 * px}px ${MONO}`;
     fontWords = `italic 300 ${15 * px}px ${SERIF}`;
-    for (const c of [planLayer, bandLayer]) {
+    fontPoem = `italic 300 ${P.poemSize.value * px}px ${SERIF}`;
+    for (const c of [back.c, front.c, bandLayer]) {
       c.width = w;
       c.height = h;
     }
-    drawPlan();
+    frontKey = planKey(P.perspective.value);
+    planFade = 1;
+    paintPlan(front.g, frontKey);
     drawBand();
     spreadGlyphs();
+    measurePoem();
   }
 
-  function drawPlan() {
-    const g = planCtx, ink = P.ink.value, lw = P.lineWidth.value * px;
-    g.fillStyle = P.background.value;
+  /**
+   * One version of the plan, `key` '' for the stones alone, 'labels' with their names or
+   * 'swatches' faint behind the swatches.
+   */
+  function paintPlan(g, key) {
+    const bg = P.background.value, ink = P.ink.value, lw = P.lineWidth.value * px;
+    // The circle first, the avenue and rows after it, the cairn faint.
+    const base = (group) => (group === 'circle' ? 1 : group === 'cairn' ? P.cairnOpacity.value : P.pathTone.value);
+    const tone = (group) => base(group) * (key === 'swatches' ? P.swatchBack.value : 1);
+
+    g.globalAlpha = 1;
+    g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
     g.strokeStyle = ink;
-    g.fillStyle = ink;
     g.lineWidth = lw;
     g.lineJoin = 'round';
 
     // Axes: dashed, along the avenue and each row to the point it's aimed at.
-    g.globalAlpha = P.axisOpacity.value;
     g.setLineDash([6 * px, 5 * px]);
-    g.beginPath();
-    for (let i = 0; i < plan.axes.length; i += 4) {
-      g.moveTo(sx(plan.axes[i]), sy(plan.axes[i + 1]));
-      g.lineTo(sx(plan.axes[i + 2]), sy(plan.axes[i + 3]));
+    for (const ax of plan.axes) {
+      g.globalAlpha = P.axisOpacity.value * tone(ax.group);
+      g.beginPath();
+      g.moveTo(sx(ax.x0), sy(ax.y0));
+      g.lineTo(sx(ax.x1), sy(ax.y1));
+      g.stroke();
     }
-    g.stroke();
 
     // The cairn's kerb, dotted.
-    g.globalAlpha = P.cairnOpacity.value;
+    g.globalAlpha = tone('cairn');
     g.setLineDash([lw, 3 * px]);
     g.lineCap = 'round';
     g.beginPath();
@@ -126,37 +168,180 @@ export default function create({ canvas, P, model, set, capture }) {
     g.stroke();
     g.setLineDash([]);
     g.lineCap = 'butt';
+    g.globalAlpha = 1;
 
-    // Each stone's outline, the same every rebuild.
+    // Each stone seen from a point above the centre of the circle: its top larger and further
+    // out than its foot, the further out and the taller it is, and contours up its sides.
     const r = rng(11);
-    const shapes = plan.stones.map((s) => outline({ ...s, w: s.w * P.stoneScale.value, d: s.d * P.stoneScale.value }, r, P.stoneRough.value));
+    const eye = P.eyeHeight.value, lines = P.contourLines.value;
+    for (const s of plan.stones) {
+      const o = outline({ ...s, w: s.w * P.stoneScale.value, d: s.d * P.stoneScale.value }, r, P.stoneRough.value);
+      const t = tone(s.group);
+      if (t <= 0) continue;
+      const side = P.sideTone.value * t;
+      const z = Math.min(s.height * P.heightScale.value, eye * 0.9);
+      const f = eye / (eye - z);
 
-    // Shadows: the outline dragged away from the light, stroke by stroke, like hatching.
-    const sa = (P.shadowAngle.value * Math.PI) / 180;
-    const lines = P.shadowLines.value;
-    g.globalAlpha = P.shadowOpacity.value;
-    g.beginPath();
-    for (let k = 0; k < plan.stones.length; k++) {
-      const len = plan.stones[k].height * P.shadowLength.value * P.stoneScale.value;
-      for (let j = 1; j <= lines; j++) {
-        const f = (len * j) / lines;
-        trace(g, shapes[k], Math.sin(sa) * f, Math.cos(sa) * f);
+      // The sides: the foot, and a quad from each edge of the foot to the same edge of the top,
+      // each wound the same way so they fill as one.
+      g.fillStyle = mix(bg, ink, side);
+      g.beginPath();
+      trace(g, o, 1);
+      for (let i = 0; i < o.length; i += 2) {
+        const j = (i + 2) % o.length;
+        const ax = o[i], ay = o[i + 1], bx = o[j], by = o[j + 1];
+        const flip = (bx - ax) * (ay * f - ay) - (by - ay) * (ax * f - ax) < 0;
+        g.moveTo(sx(ax), sy(ay));
+        if (flip) {
+          g.lineTo(sx(ax * f), sy(ay * f));
+          g.lineTo(sx(bx * f), sy(by * f));
+          g.lineTo(sx(bx), sy(by));
+        } else {
+          g.lineTo(sx(bx), sy(by));
+          g.lineTo(sx(bx * f), sy(by * f));
+          g.lineTo(sx(ax * f), sy(ay * f));
+        }
+        g.closePath();
       }
-    }
-    g.stroke();
+      g.fill('nonzero');
 
-    g.globalAlpha = P.stoneOpacity.value;
-    g.beginPath();
-    for (let k = 0; k < shapes.length; k++) trace(g, shapes[k], 0, 0);
-    g.fill();
+      if (lines > 0 && f > 1) {
+        g.strokeStyle = mix(bg, ink, side * (1 - P.contourOpacity.value));
+        g.beginPath();
+        for (let k = 1; k <= lines; k++) {
+          const zk = (z * k) / (lines + 1);
+          trace(g, o, eye / (eye - zk));
+        }
+        g.stroke();
+      }
+
+      g.fillStyle = mix(bg, ink, t);
+      g.beginPath();
+      trace(g, o, f);
+      g.fill();
+    }
+
+    if (key === 'labels') paintLabels(g);
+    if (key === 'swatches') paintSwatches(g);
+  }
+
+  /** Add a stone's outline to the path, `f` times as far from the centre. */
+  function trace(g, o, f) {
+    g.moveTo(sx(o[0] * f), sy(o[1] * f));
+    for (let i = 2; i < o.length; i += 2) g.lineTo(sx(o[i] * f), sy(o[i + 1] * f));
+    g.closePath();
+  }
+
+  /** Each part's name, at the end of a fine line running north-east or south-west from it. */
+  function paintLabels(g) {
+    const ink = P.ink.value, gap = 4 * px, diag = Math.SQRT1_2;
+    g.strokeStyle = ink;
+    g.fillStyle = ink;
+    g.lineWidth = P.lineWidth.value * px;
+    g.font = fontSmall;
+    g.textBaseline = 'middle';
+    for (const l of LABELS) {
+      const x0 = sx(l.x), y0 = sy(l.y);
+      const x1 = sx(l.x + l.dir * l.len * diag), y1 = sy(l.y + l.dir * l.len * diag);
+      g.globalAlpha = P.leaderOpacity.value;
+      g.beginPath();
+      g.moveTo(x0, y0);
+      g.lineTo(x1, y1);
+      g.stroke();
+      g.globalAlpha = P.labelOpacity.value;
+      g.textAlign = x1 < x0 ? 'right' : 'left';
+      g.fillText(l.text, x1 + (x1 < x0 ? -gap : gap), y1);
+    }
     g.globalAlpha = 1;
   }
 
-  /** Add a stone's outline to the path, moved by (dx, dy) metres. */
-  function trace(g, o, dx, dy) {
-    g.moveTo(sx(o[0] + dx), sy(o[1] + dy));
-    for (let i = 2; i < o.length; i += 2) g.lineTo(sx(o[i] + dx), sy(o[i + 1] + dy));
-    g.closePath();
+  /**
+   * The swatches in a grid of cards, one per species: its letter and name, its primary colour
+   * wide and the rest narrower, each with its code and hex. As many columns as let it be biggest.
+   */
+  function paintSwatches(g) {
+    const ink = P.ink.value, S = P.swatchSize.value * px;
+    const prim = S * 1.8, sec = S * 1.25, gap = S * 0.15;
+    const most = Math.max(...SWATCHES.map((q) => q[1].length));
+    const cardW = prim + (most - 1) * (gap + sec), cardH = S * 2.3;
+    const colGap = S * 0.9, rowGap = S * 0.6;
+    const m = 24 * px, aw = w - 2 * m, ah = h - m - BAR * px;
+    let cols = 1, scale = 0;
+    for (let c = 4; c >= 1; c--) {
+      const rows = Math.ceil(SWATCHES.length / c);
+      const k = Math.min(1, aw / (c * cardW + (c - 1) * colGap), ah / (rows * cardH + (rows - 1) * rowGap));
+      if (k > scale) { scale = k; cols = c; }
+    }
+    const rows = Math.ceil(SWATCHES.length / cols);
+    const gw = cols * cardW + (cols - 1) * colGap, gh = rows * cardH + (rows - 1) * rowGap;
+    const ox = (w - gw * scale) / 2, oy = m + (ah - gh * scale) / 2;
+    g.setTransform(scale, 0, 0, scale, ox, oy);
+    g.lineWidth = P.lineWidth.value * px / scale;
+    g.textBaseline = 'alphabetic';
+    g.textAlign = 'left';
+    SWATCHES.forEach(([name, colours], n) => {
+      const letter = String.fromCharCode(65 + n);
+      const x = (n % cols) * (cardW + colGap), y = Math.floor(n / cols) * (cardH + rowGap);
+      g.globalAlpha = P.textOpacity.value;
+      g.fillStyle = ink;
+      g.font = `${S * 0.3}px ${MONO}`;
+      g.fillText(letter, x, y + S * 0.4);
+      g.font = `italic 300 ${S * 0.38}px ${SERIF}`;
+      g.fillText(name, x + S * 0.4, y + S * 0.4);
+      let cx0 = x;
+      colours.forEach((hex, i) => {
+        const cw = i === 0 ? prim : sec, top = y + S * 0.65;
+        g.globalAlpha = 1;
+        g.fillStyle = hex;
+        g.fillRect(cx0, top, cw, S);
+        // A faint edge, so the dark ones still show on a dark page.
+        g.globalAlpha = 0.2;
+        g.strokeStyle = ink;
+        g.strokeRect(cx0, top, cw, S);
+        g.fillStyle = ink;
+        g.font = `${S * 0.26}px ${MONO}`;
+        g.globalAlpha = P.textOpacity.value;
+        g.fillText(`${letter}${i + 1}`, cx0, top + S * 1.38);
+        g.globalAlpha = P.textOpacity.value * 0.6;
+        g.fillText(hex, cx0, top + S * 1.68);
+        cx0 += cw + gap;
+      });
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1;
+  }
+
+  /** Where each letter of the poem sits along the ring, and the strip of letters to copy from. */
+  function measurePoem() {
+    const size = P.poemSize.value * px, pad = Math.ceil(size * 0.3);
+    stripH = Math.ceil(size * 1.5);
+    stripBase = Math.ceil(size * 1.1);
+    ctx.font = fontPoem;
+    /** @type {Map<string, number>} */
+    const cell = new Map();
+    let stripW = 0, at = 0;
+    for (let i = 0; i < poemChars.length; i++) {
+      const adv = ctx.measureText(poemChars[i]).width;
+      poemPos[i] = at + adv / 2;
+      at += adv;
+      poemW[i] = Math.ceil(adv) + 2 * pad;
+      if (!cell.has(poemChars[i])) {
+        cell.set(poemChars[i], stripW);
+        stripW += poemW[i];
+      }
+      poemX[i] = /** @type {number} */ (cell.get(poemChars[i]));
+    }
+    poemLoop = Math.max(1, at);
+    poemStrip.width = Math.max(1, stripW);
+    poemStrip.height = stripH;
+    stripCtx.font = fontPoem;
+    stripCtx.fillStyle = P.ink.value;
+    stripCtx.textAlign = 'center';
+    stripCtx.textBaseline = 'alphabetic';
+    for (const [ch, x] of cell) {
+      const i = poemChars.indexOf(ch);
+      stripCtx.fillText(ch, x + poemW[i] / 2, stripBase);
+    }
   }
 
   /** Where rise i sits on screen, for distance `dist` and bearing `az`. */
@@ -206,8 +391,9 @@ export default function create({ canvas, P, model, set, capture }) {
 
   // --- The picker and the cross-fade ---
   const picker = capture ? null : createPicker(canvas, P.perspective, set);
-  let moonWeight = P.perspective.value === 'Moon' ? 1 : 0;
-  let annualWeight = 1 - moonWeight;
+  // How far each tab has faded in, 0 to 1.
+  const weights = new Float32Array(TABS.length);
+  weights[Math.max(0, TABS.indexOf(String(P.perspective.value)))] = 1;
 
   function drawMoon(t, a) {
     const n = rises.n, ink = P.ink.value, lw = P.lineWidth.value * px;
@@ -312,9 +498,9 @@ export default function create({ canvas, P, model, set, capture }) {
     words(a, MONTHS[Math.floor(month)], passed < 0 ? '' : ENTRIES[passed][0]);
   }
 
-  /** The perspective's words: bottom left, or top centre on a phone. */
+  /** The perspective's words: bottom left above the picker, or top centre on a phone. */
   function words(a, small, big) {
-    const m = 14 * px;
+    const m = 14 * px, foot = h - BAR * px;
     ctx.fillStyle = P.ink.value;
     ctx.textAlign = phone ? 'center' : 'left';
     const x = phone ? w / 2 : m;
@@ -327,11 +513,34 @@ export default function create({ canvas, P, model, set, capture }) {
       ctx.font = fontWords;
       ctx.fillText(big, x, m + 26 * px);
     } else {
-      ctx.fillText(small, x, h - m - (big ? 24 * px : 0));
+      ctx.fillText(small, x, foot - (big ? 24 * px : 0));
       ctx.globalAlpha = a * P.textOpacity.value;
       ctx.font = fontWords;
-      ctx.fillText(big, x, h - m);
+      ctx.fillText(big, x, foot);
     }
+  }
+
+  /**
+   * The poem going round the ring, a letter at a time, lit at the top where it's read and fading
+   * either side. It runs anticlockwise, so at the top the words come in from the right.
+   */
+  function drawPoem(t, a) {
+    const R = P.poemRadius.value * half, C = TAU * R;
+    const adv = poemLoop / poemChars.length;
+    const off = (((Math.max(0, t) * P.poemSpeed.value * adv) % poemLoop) + poemLoop) % poemLoop;
+    const reach = P.poemReach.value * C, rest = P.poemRest.value;
+    for (let i = 0; i < poemChars.length; i++) {
+      if (poemChars[i] === ' ') continue;
+      // Every place this letter falls on the ring, from half way round one side to the other.
+      const first = ((((poemPos[i] - off + C / 2) % poemLoop) + poemLoop) % poemLoop) - C / 2;
+      for (let arc = first; arc < C / 2; arc += poemLoop) {
+        const q = arc / R, cs = Math.cos(q), sn = Math.sin(q);
+        ctx.globalAlpha = a * (rest + (1 - rest) * (1 - smooth(Math.abs(arc) / reach)));
+        ctx.setTransform(cs, sn, -sn, cs, cx + sn * R, cy - cs * R);
+        ctx.drawImage(poemStrip, poemX[i], 0, poemW[i], stripH, -poemW[i] / 2, -stripBase, poemW[i], stripH);
+      }
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
   return {
@@ -346,14 +555,41 @@ export default function create({ canvas, P, model, set, capture }) {
 
       // Cross-fade, on real time so it runs while paused.
       const step = P.perspectiveFade.value > 0 ? rdt / P.perspectiveFade.value : 1;
-      const moonOn = P.perspective.value === 'Moon';
-      moonWeight = Math.min(1, Math.max(0, moonWeight + (moonOn ? step : -step)));
-      annualWeight = Math.min(1, Math.max(0, annualWeight + (moonOn ? -step : step)));
+      const tab = TABS.indexOf(String(P.perspective.value));
+      for (let i = 0; i < weights.length; i++) weights[i] = Math.min(1, Math.max(0, weights[i] + (i === tab ? step : -step)));
+
+      // A new plan: what's on screen becomes the back (folding a half-done fade into it), and the
+      // new one fades in over it.
+      const key = planKey(P.perspective.value);
+      if (key !== frontKey) {
+        if (planFade >= 1) {
+          const was = back;
+          back = front;
+          front = was;
+        } else if (planFade > 0) {
+          back.g.globalAlpha = smooth(planFade);
+          back.g.drawImage(front.c, 0, 0);
+          back.g.globalAlpha = 1;
+        }
+        frontKey = key;
+        planFade = 0;
+        paintPlan(front.g, key);
+      }
+      planFade = Math.min(1, planFade + step);
 
       ctx.globalAlpha = 1;
-      ctx.drawImage(planLayer, 0, 0);
-      if (moonWeight > 0) drawMoon(t, smooth(moonWeight));
-      if (annualWeight > 0) drawAnnual(t, smooth(annualWeight));
+      if (planFade < 1) {
+        ctx.drawImage(back.c, 0, 0);
+        ctx.globalAlpha = smooth(planFade);
+      }
+      ctx.drawImage(front.c, 0, 0);
+      for (let i = 0; i < weights.length; i++) {
+        if (weights[i] <= 0) continue;
+        const a = smooth(weights[i]);
+        if (TABS[i] === 'Moon') drawMoon(t, a);
+        else if (TABS[i] === 'Annual') drawAnnual(t, a);
+        else if (TABS[i] === 'Poem') drawPoem(t, a);
+      }
       ctx.globalAlpha = 1;
     },
   };

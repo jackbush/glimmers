@@ -1,7 +1,7 @@
 // A picker for one select param at the bottom of the screen, in the round buttons' faint white
-// look (the layout's --disc-* variables), for sketches on a dark page. Wide screens get a
-// segmented lozenge with every option; phones get one lozenge with the current option and arrows
-// either side that go round and round. It stays when Space hides the other buttons. Sketches skip
+// look (the layout's --disc-* variables), for sketches on a dark page. Where every option fits
+// across the screen it's a segmented lozenge with all of them; where they don't (phones, or many
+// options), one lozenge with the current option and arrows either side that go round and round. It stays when Space hides the other buttons. Sketches skip
 // building it in captures.
 //
 // Its param is `onPage`: saved, but not a setting, so the pane's changes, Reset and Copy leave it
@@ -40,9 +40,8 @@ body[data-ui="on"][data-pane="open"] .choices { width: calc(100% - var(--pane-ri
   .choices button:hover { background: var(--disc-light); color: var(--ink); }
   .choices-all button[aria-pressed="true"]:hover { background: var(--disc-light-on); }
 }
-@media (min-width: 700px) { .choices-one { display: none !important; } }
+.choices[data-fit="all"] .choices-one, .choices[data-fit="one"] .choices-all { display: none; }
 @media (max-width: 699px) {
-  .choices-all { display: none !important; }
   /* The open pane is a sheet over the lower half, so the picker steps aside. */
   body[data-ui="on"][data-pane="open"] .choices { opacity: 0; visibility: hidden; }
 }
@@ -104,6 +103,14 @@ export function createPicker(canvas, param, set) {
   one.append(arrow(`Previous ${param.label.toLowerCase()}`, CARET_LEFT, -1), name, arrow(`Next ${param.label.toLowerCase()}`, CARET_RIGHT, 1));
   bar.append(all, one);
   canvas.after(bar);
+
+  // Every option across, if they fit in the bar with a margin either side; otherwise one at a time.
+  // The bar's width follows the window and the pane, and showing one or the other doesn't change it.
+  const fit = () => {
+    bar.dataset.fit = 'all';
+    bar.dataset.fit = all.scrollWidth <= bar.clientWidth - 28 ? 'all' : 'one';
+  };
+  new ResizeObserver(fit).observe(bar);
 
   // The arrow keys step too, unless they're moving a control in the pane.
   window.addEventListener('keydown', (e) => {
