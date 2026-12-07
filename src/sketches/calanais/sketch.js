@@ -12,7 +12,8 @@ import { createPicker } from '../../kit/picker.js';
 import { rng } from '../../kit/random.js';
 import { LABELS, layout, outline } from './stones.js';
 import { moonrises, CYCLE_DAYS, LATITUDE } from './lunar.js';
-import { ENTRIES, YEAR_ROUND, KEYS, GLYPHS, SPOTS } from './annual.js';
+import { ENTRIES, YEAR_ROUND, KEYS, GLYPHS } from './annual.js';
+import { SPOTS } from './spots.js';
 import { POEM } from './poem.js';
 import { SWATCHES } from './swatches.js';
 import { CENTURIES, PERIOD, TILT, fromNorth, northAt, precessionSky } from './precession.js';
@@ -69,19 +70,19 @@ export default function create({ canvas, P, model, set, capture }) {
 
   // The year: every drawing on the ring, whatever kind. kind 0: dated, at the middle of its
   // months; 1: year-round; 2: a month's larger drawing.
-  /** @type {{ words: string, kind: number, line: Path2D, wash: Path2D[], colour: string[] }[]} */
+  /** @type {{ words: string, kind: number, line: Path2D, shade: Path2D | null, wash: Path2D[], colour: string[] }[]} */
   const items = [];
   for (const [words, from, to, glyph, colour] of ENTRIES) {
     const g = GLYPHS[glyph];
-    items.push({ words, kind: 0, line: new Path2D(g.line), wash: [new Path2D(g.wash)], colour: [colour || g.colour], from, to });
+    items.push({ words, kind: 0, line: new Path2D(g.line), shade: null, wash: [new Path2D(g.wash)], colour: [colour || g.colour], from, to });
   }
   for (const [words, glyph, colour] of YEAR_ROUND) {
     const g = GLYPHS[glyph];
-    items.push({ words, kind: 1, line: new Path2D(g.line), wash: [new Path2D(g.wash)], colour: [colour || g.colour], from: 1, to: 13 });
+    items.push({ words, kind: 1, line: new Path2D(g.line), shade: null, wash: [new Path2D(g.wash)], colour: [colour || g.colour], from: 1, to: 13 });
   }
   for (const [month, words, spot] of KEYS) {
     const g = SPOTS[spot];
-    items.push({ words, kind: 2, line: new Path2D(g.line), wash: g.wash.map((q) => new Path2D(q[0])), colour: g.wash.map((q) => q[1]), from: month, to: month + 1 });
+    items.push({ words, kind: 2, line: new Path2D(g.line), shade: new Path2D(g.shade), wash: g.wash.map((q) => new Path2D(q[0])), colour: g.wash.map((q) => q[1]), from: month, to: month + 1 });
   }
   const N = items.length;
   const date = new Float32Array(N);
@@ -680,7 +681,8 @@ export default function create({ canvas, P, model, set, capture }) {
       if (behind < passedBy) { passedBy = behind; passed = i; }
     }
 
-    // The drawings: a wash of colour a little off the line, then the line.
+    // The drawings: a wash of colour a little off the line, hatching in the background colour on the
+    // shaded side (the months' larger ones), then the line.
     const wash = P.washOpacity.value, shift = P.washShift.value * px;
     for (let i = 0; i < N; i++) {
       const it = items[i];
@@ -692,8 +694,14 @@ export default function create({ canvas, P, model, set, capture }) {
         ctx.fill(it.wash[k]);
       }
       ctx.setTransform(sz, 0, 0, sz, x, y);
-      ctx.globalAlpha = a;
       ctx.lineWidth = lw / sz;
+      if (it.shade) {
+        ctx.globalAlpha = a * P.shadeOpacity.value;
+        ctx.strokeStyle = P.background.value;
+        ctx.stroke(it.shade);
+        ctx.strokeStyle = ink;
+      }
+      ctx.globalAlpha = a;
       ctx.stroke(it.line);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);

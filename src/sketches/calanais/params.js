@@ -64,6 +64,7 @@ export default [
       { key: 'rowSpacing', label: 'Rows', value: 2.15, min: 1.5, max: 5, step: 0.05, desc: 'Distance between the rows the smaller drawings sit in, as a multiple of Drawing size.' },
       { key: 'glyphGap', label: 'Spacing', value: 3, min: 0, max: 20, step: 0.5, desc: 'Least gap between two drawings, in CSS px.' },
       { key: 'washOpacity', label: 'Wash', value: 0.8, min: 0, max: 1, step: 0.01, desc: 'Strength of the colour under each drawing.' },
+      { key: 'shadeOpacity', label: 'Shading', value: 0.55, min: 0, max: 1, step: 0.01, desc: 'Strength of the hatching on the shaded side of each month\'s larger drawing, in the background colour.' },
       { key: 'washShift', label: 'Wash offset', value: 1.2, min: 0, max: 5, step: 0.1, desc: 'How far the wash sits off the line, down and right, in CSS px, like a quick watercolour.' },
       { key: 'highlight', label: 'Now', type: 'color', value: '#1f1f1f', desc: 'The arc a month wide from the centre to the seasons that turns with the hand, behind what\'s happening now and the stones.' },
       { key: 'highlightSolid', label: 'Now solid (m)', value: 9, min: 0.5, max: 60, step: 0.5, desc: 'Metres from the centre where the arc reaches full strength: just outside the circle of stones.' },
