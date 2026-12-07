@@ -8,7 +8,7 @@ export default [
   {
     group: 'Perspective',
     params: [
-      { key: 'perspective', label: 'Perspective', type: 'select', onPage: true, value: 'Plan', options: ['Plan', 'Moonrise', 'Annual', 'Poem', 'Wobble', 'Swatches'], desc: 'What the bar at the bottom shows: the plan with its parts named, every moonrise from one major standstill to the next, the year on Lewis, the poem, north going round among the stars as the Earth wobbles, or colours from what lives there.' },
+      { key: 'perspective', label: 'Perspective', type: 'select', onPage: true, value: 'Plan', options: ['Plan', 'Moonrise', 'Annual', 'Poem', 'Precession', 'Swatches'], desc: 'What the bar at the bottom shows: the plan with its parts named, every moonrise from one major standstill to the next, the year on Lewis, the poem, north going round among the stars as the Earth wobbles, or colours from what lives there.' },
       { key: 'perspectiveFade', label: 'Fade (s)', value: 1.2, min: 0, max: 5, step: 0.1, desc: 'Seconds one perspective takes to cross-fade into the next. Runs while paused.' },
     ],
   },
@@ -93,12 +93,11 @@ export default [
     ],
   },
   {
-    group: 'Wobble',
+    group: 'Precession',
     params: [
       { key: 'startYear', label: 'Start year', value: 2026, min: -3000, max: 23000, step: 1, desc: 'The year it opens on (negative is BC: -2800 is 2,801 BC).' },
       { key: 'centurySeconds', label: 'Per century (s)', value: 0.5, min: 0.05, max: 5, step: 0.05, desc: 'Seconds for each century. One wobble is about 258.' },
-      { key: 'wobbleStones', label: 'Stones over sky', value: 0.3, min: 0, max: 1, step: 0.01, desc: 'Brightness of the circle and rows over the sky.' },
-      { key: 'wobbleAvenue', label: 'Avenue over sky', value: 0.9, min: 0, max: 1, step: 0.01, desc: 'Brightness of the avenue over the sky, picked out from the other stones.' },
+      { key: 'precessionStones', label: 'Stones over sky', value: 0.9, min: 0, max: 1, step: 0.01, desc: 'Brightness of the stones over the sky, all at the same weight.' },
       { key: 'fieldDegrees', label: 'Field (°)', value: 40, min: 25, max: 90, step: 1, desc: 'Degrees of sky from overhead (the centre of the circle) to the nearest edge of the screen. North is 32° up.' },
       { key: 'starLimit', label: 'Faintest star', value: 5.5, min: 2, max: 7, step: 0.1, desc: 'Faintest magnitude drawn.' },
       { key: 'starSize', label: 'Star size', value: 2.4, min: 0.5, max: 8, step: 0.1, desc: 'Radius of a magnitude 0 star, in CSS px. Each magnitude fainter is smaller.' },

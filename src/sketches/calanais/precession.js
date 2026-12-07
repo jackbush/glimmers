@@ -1,5 +1,5 @@
-// Calanais — the Wobble tab's sky: north going round the pole of the ecliptic as the Earth's axis
-// wobbles (precession), once every 25,772 years, past the stars in NAMED. Stars and the
+// Calanais — the Precession tab's sky: north going round the pole of the ecliptic as the Earth's
+// axis wobbles, once every 25,772 years, past the stars in NAMED. Stars and the
 // western constellation lines come from Atlas Nights' sky.js (Yale Bright Star Catalogue, every
 // star that rises at 31.6° N, so all of the northern sky), turned to ecliptic coordinates.
 
@@ -45,7 +45,7 @@ const yearText = (y) => (y <= 0 ? `${(1 - y).toLocaleString('en-GB')} BC` : `AD 
  * stars, the year the wobble counts from (when north was nearest Thuban, about when Calanais was
  * built), and each century's words: the year, and where north is heading among the stars.
  */
-export function wobbleSky() {
+export function precessionSky() {
   const tmp = [0, 0];
   const starN = STARS.length / 4;
   const starL = new Float32Array(starN), starB = new Float32Array(starN), starMag = new Float32Array(starN);

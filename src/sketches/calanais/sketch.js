@@ -2,8 +2,8 @@
 // Plan: the stones with their parts named. Moonrise: every
 // moonrise from one major standstill to the next, each at its real bearing from the stones,
 // further out the further away the Moon is, lit as it really was. Annual: the year on Lewis as a
-// ring of small drawings. Poem: words going round the ring. Wobble: north going round among the
-// stars over the 25,772 years of the Earth's wobble. Swatches: colours from what lives there.
+// ring of small drawings. Poem: words going round the ring. Precession: the stars turning under a
+// fixed north over the 25,772 years of the Earth's wobble. Swatches: colours from what lives there.
 // Canvas 2D. The plan (whichever version the tab wants) and the band of every moonrise are drawn
 // into their own canvases only when a param, the size or the tab changes; each frame copies them
 // and draws what moves. Switching tabs cross-fades the old plan into the new one.
@@ -15,7 +15,7 @@ import { moonrises, CYCLE_DAYS, LATITUDE } from './lunar.js';
 import { ENTRIES, YEAR_ROUND, KEYS, GLYPHS, SPOTS } from './annual.js';
 import { POEM } from './poem.js';
 import { SWATCHES } from './swatches.js';
-import { CENTURIES, PERIOD, TILT, fromNorth, northAt, wobbleSky } from './wobble.js';
+import { CENTURIES, PERIOD, TILT, fromNorth, northAt, precessionSky } from './precession.js';
 
 
 const TAU = Math.PI * 2;
@@ -120,9 +120,9 @@ export default function create({ canvas, P, model, set, capture }) {
   });
   canvas.addEventListener('pointerleave', () => { pointerIn = false; });
 
-  // The sky for Wobble, and its stars and lines within reach of the screen in screen px, from the
-  // pole of the ecliptic, before it's turned (see drawWobble).
-  const sky = wobbleSky();
+  // The sky for Precession, and its stars and lines within reach of the screen in screen px, from the
+  // pole of the ecliptic, before it's turned (see drawPrecession).
+  const sky = precessionSky();
   const starX = new Float32Array(sky.starL.length), starY = new Float32Array(sky.starL.length), starR = new Float32Array(sky.starL.length);
   const lineXY = new Float32Array(sky.lines.length);
   let starN = 0, lineN = 0;
@@ -131,7 +131,7 @@ export default function create({ canvas, P, model, set, capture }) {
 
   // The tabs, and which version of the plan each one wants.
   const TABS = /** @type {string[]} */ (P.perspective.options);
-  const planKey = (tab) => (tab === 'Plan' ? 'labels' : tab === 'Wobble' ? 'wobble' : tab === 'Swatches' ? 'swatches' : '');
+  const planKey = (tab) => (tab === 'Plan' ? 'labels' : tab === 'Precession' ? 'precession' : tab === 'Swatches' ? 'swatches' : '');
 
   // The poem, a letter at a time, with a gap before it comes round again.
   const poemChars = Array.from(`${POEM}      `);
@@ -194,16 +194,16 @@ export default function create({ canvas, P, model, set, capture }) {
   }
 
   /**
-   * One version of the plan, `key` '' for the stones alone, 'labels' with their names, 'wobble'
+   * One version of the plan, `key` '' for the stones alone, 'labels' with their names, 'precession'
    * faint over the sky, or 'swatches' faint behind the swatches.
    */
   function paintPlan(g, key) {
     const bg = P.background.value, ink = P.ink.value, lw = P.lineWidth.value * px;
     // The circle first, the avenue and rows after it, the cairn faint.
-    // Over Wobble's sky the avenue stands out from the rest.
+    // Over Precession's sky every stone is the same weight.
     const base = (group) => (group === 'circle' ? 1 : group === 'cairn' ? P.cairnOpacity.value : P.pathTone.value);
-    const dim = key === 'swatches' ? P.swatchBack.value : key === 'wobble' ? P.wobbleStones.value : 1;
-    const tone = (group) => (key === 'wobble' && group === 'avenue' ? P.wobbleAvenue.value : base(group) * dim);
+    const tone = (group) => (key === 'precession' ? (group === 'cairn' ? P.cairnOpacity.value : 1) * P.precessionStones.value
+      : base(group) * (key === 'swatches' ? P.swatchBack.value : 1));
 
     g.globalAlpha = 1;
     g.fillStyle = bg;
@@ -286,7 +286,7 @@ export default function create({ canvas, P, model, set, capture }) {
     if (key === 'swatches') paintSwatches(g);
   }
 
-  /** Wobble's stars (to Faintest star) and lines that can come on screen, in px from the pole of the ecliptic. */
+  /** Precession's stars (to Faintest star) and lines that can come on screen, in px from the pole of the ecliptic. */
   function placeSky() {
     const reach = Math.hypot(w / 2, h / 2) + ECLIPTIC_POLE * degree + 8 * px;
     starN = 0;
@@ -732,7 +732,7 @@ export default function create({ canvas, P, model, set, capture }) {
    * the ecliptic, which sits fixed between overhead and north. The sky is held at the moment that
    * pole is due north, so only the wobble turns it.
    */
-  function drawWobble(t, a) {
+  function drawPrecession(t, a) {
     const ink = P.ink.value, lw = P.lineWidth.value * px;
     const into = ((((P.startYear.value - sky.start) + (Math.max(0, t) / P.centurySeconds.value) * 100) % PERIOD) + PERIOD) % PERIOD;
     const year = sky.start + into, c = Math.min(CENTURIES - 1, Math.floor(into / 100));
@@ -897,7 +897,7 @@ export default function create({ canvas, P, model, set, capture }) {
         if (TABS[i] === 'Moonrise') drawMoon(t, a);
         else if (TABS[i] === 'Annual') drawAnnual(a);
         else if (TABS[i] === 'Poem') drawPoem(t, a);
-        else if (TABS[i] === 'Wobble') drawWobble(t, a);
+        else if (TABS[i] === 'Precession') drawPrecession(t, a);
       }
       ctx.globalAlpha = 1;
     },
