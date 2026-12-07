@@ -64,8 +64,8 @@ export default function create({ canvas, P, model, set, capture }) {
   }
   const distMean = distSum / rises.n;
 
-  // The year: every drawing on the ring, whatever kind. kind 0: in season from spanFrom for
-  // spanLen months; 1: year-round; 2: a month's larger drawing.
+  // The year: every drawing on the ring, whatever kind. kind 0: dated, at the middle of its
+  // months; 1: year-round; 2: a month's larger drawing.
   /** @type {{ words: string, kind: number, line: Path2D, wash: Path2D[], colour: string[] }[]} */
   const items = [];
   for (const [words, from, to, glyph, colour] of ENTRIES) {
@@ -81,12 +81,8 @@ export default function create({ canvas, P, model, set, capture }) {
     items.push({ words, kind: 2, line: new Path2D(g.line), wash: g.wash.map((q) => new Path2D(q[0])), colour: g.wash.map((q) => q[1]), from: month, to: month + 1 });
   }
   const N = items.length;
-  const spanFrom = new Float32Array(N), spanLen = new Float32Array(N), date = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    spanFrom[i] = (items[i].from - 1) % 12;
-    spanLen[i] = items[i].to - items[i].from;
-    date[i] = (((spanFrom[i] + spanLen[i] / 2) % 12) / 12) * TAU;
-  }
+  const date = new Float32Array(N);
+  for (let i = 0; i < N; i++) date[i] = ((((items[i].from + items[i].to) / 2 - 1) % 12) / 12) * TAU;
   // The year-round ones have no date: each goes in the middle of the widest gap left.
   {
     const taken = [];
@@ -107,6 +103,8 @@ export default function create({ canvas, P, model, set, capture }) {
   const order = Array.from({ length: N }, (_, i) => i).sort((p, q) => (items[q].kind === 2) - (items[p].kind === 2) || date[p] - date[q]);
   const angle = new Float32Array(N), radius = new Float32Array(N), size = new Float32Array(N);
   let seasonR = 1, ringOut = 1;
+  // The arc that turns with the hand, drawn once pointing up (see paintArc).
+  const arcSprite = document.createElement('canvas');
 
   // The year's hand: where it is (months from the start of January), and the pointer over the ring.
   let month = P.startMonth.value - 1;
@@ -487,6 +485,42 @@ export default function create({ canvas, P, model, set, capture }) {
     }
     seasonR = R - 2 * step - gs - P.seasonInset.value * px - (P.seasonWidth.value * px) / 2;
     ringOut = R + 2 * step + gs;
+    paintArc();
+  }
+
+  /**
+   * The arc pointing straight up from the middle of a square canvas: from the outer edge of the
+   * seasons to past the outermost row, faded at its sides (a conic gradient) and towards its outer
+   * edge (a radial one, cut in).
+   */
+  function paintArc() {
+    const inner = seasonR + (P.seasonWidth.value * px) / 2, outer = ringOut + P.highlightReach.value * px;
+    const size = Math.ceil(outer * 2 + 4);
+    arcSprite.width = size;
+    arcSprite.height = size;
+    const g = /** @type {CanvasRenderingContext2D} */ (arcSprite.getContext('2d'));
+    const span = (P.highlightWidth.value * Math.PI) / 180, soft = (P.highlightFeather.value * Math.PI) / 180;
+    const all = span + 2 * soft, c = P.highlight.value;
+    const clear = mix(c, c, 0).replace('rgb(', 'rgba(').replace(')', ',0)');
+    g.translate(size / 2, size / 2);
+    const sides = g.createConicGradient(-Math.PI / 2 - all / 2, 0, 0);
+    sides.addColorStop(0, clear);
+    sides.addColorStop(soft / TAU, c);
+    sides.addColorStop((soft + span) / TAU, c);
+    sides.addColorStop(all / TAU, clear);
+    sides.addColorStop(1, clear);
+    g.fillStyle = sides;
+    g.beginPath();
+    g.arc(0, 0, outer, -Math.PI / 2 - all / 2, -Math.PI / 2 + all / 2);
+    g.arc(0, 0, inner, -Math.PI / 2 + all / 2, -Math.PI / 2 - all / 2, true);
+    g.fill();
+    const fade = g.createRadialGradient(0, 0, inner, 0, 0, outer);
+    fade.addColorStop(0, '#000');
+    fade.addColorStop(Math.max(0, 1 - (P.highlightSoft.value * px) / (outer - inner)), '#000');
+    fade.addColorStop(1, 'rgba(0,0,0,0)');
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = fade;
+    g.fillRect(-size / 2, -size / 2, size, size);
   }
 
   // --- The picker and the cross-fade ---
@@ -614,38 +648,38 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.lineTo(cx + Math.sin(hand) * seasonR, cy - Math.cos(hand) * seasonR);
     ctx.stroke();
 
-    // The drawings, bright in their season: a wash of colour a little off the line, then the
-    // line. The last one the hand passed names itself.
-    const rest = P.glyphRest.value, reach = P.seasonReach.value, glow = P.yearRoundGlow.value;
+    // A dark arc out from the seasons, centred on the hand and turning with it, soft at its sides
+    // and outer edge. The last drawing the hand passed names itself.
+    ctx.globalAlpha = a;
+    ctx.setTransform(Math.cos(hand), Math.sin(hand), -Math.sin(hand), Math.cos(hand), cx, cy);
+    ctx.drawImage(arcSprite, -arcSprite.width / 2, -arcSprite.height / 2);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    let passed = 0, passedBy = TAU;
+    for (let i = 0; i < N; i++) {
+      const behind = (hand - angle[i] + 2 * TAU) % TAU;
+      if (behind < passedBy) { passedBy = behind; passed = i; }
+    }
+
+    // The drawings: a wash of colour a little off the line, then the line.
     const wash = P.washOpacity.value, shift = P.washShift.value * px;
-    let passed = -1, passedBy = TAU;
     for (let i = 0; i < N; i++) {
       const it = items[i];
-      let on = glow;
-      if (it.kind !== 1) {
-        const into = (month - spanFrom[i] + 12) % 12;
-        const out = into <= spanLen[i] ? 0 : Math.min(into - spanLen[i], 12 - into);
-        on = 1 - smooth(out / reach);
-      }
       const q = angle[i], x = cx + Math.sin(q) * radius[i], y = cy - Math.cos(q) * radius[i], sz = size[i];
-      const behind = (hand - q + 2 * TAU) % TAU;
-      if (behind < passedBy) { passedBy = behind; passed = i; }
-      const b = a * (rest + (1 - rest) * on);
       ctx.setTransform(sz, 0, 0, sz, x + shift, y + shift);
-      ctx.globalAlpha = b * wash;
+      ctx.globalAlpha = a * wash;
       for (let k = 0; k < it.wash.length; k++) {
         ctx.fillStyle = it.colour[k];
         ctx.fill(it.wash[k]);
       }
       ctx.setTransform(sz, 0, 0, sz, x, y);
-      ctx.globalAlpha = b;
+      ctx.globalAlpha = a;
       ctx.lineWidth = lw / sz;
       ctx.stroke(it.line);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.lineWidth = lw;
 
-    words(a, MONTHS[Math.floor(month)], passed < 0 ? '' : items[passed].words, ink);
+    words(a, MONTHS[Math.floor(month)], items[passed].words, ink);
   }
 
   /** The perspective's words: bottom left above the picker, or top centre on a phone. */
