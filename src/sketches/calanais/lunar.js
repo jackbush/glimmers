@@ -6,8 +6,9 @@
 const RAD = Math.PI / 180;
 const J2000 = 2451545;
 
-/** Calanais I. */
-const LAT = 58.1975 * RAD;
+/** Calanais I's latitude (degrees). */
+export const LATITUDE = 58.1975;
+const LAT = LATITUDE * RAD;
 const LON = -6.7451;
 
 // The Moon's ascending node, in degrees per Julian century. A major standstill is when it sits at

@@ -43,7 +43,7 @@ const yearText = (y) => (y <= 0 ? `${(1 - y).toLocaleString('en-GB')} BC` : `AD 
 /**
  * Everything the tab needs, worked out once: the stars and lines in ecliptic degrees, the named
  * stars, the year the wobble counts from (when north was nearest Thuban, about when Calanais was
- * built), and each century's words.
+ * built), and each century's words: the year, and where north is heading among the stars.
  */
 export function wobbleSky() {
   const tmp = [0, 0];
@@ -93,7 +93,7 @@ export function wobbleSky() {
     const [near, nd] = nearest(mid);
     const name = names[near];
     const closing = fromNorth(mid + 50, nameL[near], nameB[near]) < fromNorth(mid - 50, nameL[near], nameB[near]);
-    counter[c] = `${yearText(y)} · century ${c + 1} of ${CENTURIES}`;
+    counter[c] = yearText(y);
     heading[c] = nd < 2 ? `${name} is the pole star, ${nd.toFixed(1)}° from north`
       : closing ? `north is moving towards ${name}, ${Math.round(nd)}° away`
         : `north is moving away from ${name}, ${Math.round(nd)}° away`;

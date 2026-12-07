@@ -11,11 +11,12 @@
 import { createPicker } from '../../kit/picker.js';
 import { rng } from '../../kit/random.js';
 import { LABELS, layout, outline } from './stones.js';
-import { moonrises, CYCLE_DAYS } from './lunar.js';
+import { moonrises, CYCLE_DAYS, LATITUDE } from './lunar.js';
 import { ENTRIES, YEAR_ROUND, KEYS, GLYPHS, SPOTS } from './annual.js';
 import { POEM } from './poem.js';
 import { SWATCHES } from './swatches.js';
 import { CENTURIES, PERIOD, TILT, fromNorth, northAt, wobbleSky } from './wobble.js';
+
 
 const TAU = Math.PI * 2;
 const D = Math.PI / 180;
@@ -119,8 +120,14 @@ export default function create({ canvas, P, model, set, capture }) {
   });
   canvas.addEventListener('pointerleave', () => { pointerIn = false; });
 
-  // The sky for Wobble.
+  // The sky for Wobble, and its stars and lines within reach of the screen in screen px, from the
+  // pole of the ecliptic, before it's turned (see drawWobble).
   const sky = wobbleSky();
+  const starX = new Float32Array(sky.starL.length), starY = new Float32Array(sky.starL.length), starR = new Float32Array(sky.starL.length);
+  const lineXY = new Float32Array(sky.lines.length);
+  let starN = 0, lineN = 0;
+  /** Degrees from overhead (the centre of the circle) to the pole of the ecliptic, which sits between it and the pole. */
+  const ECLIPTIC_POLE = 90 - LATITUDE - TILT;
 
   // The tabs, and which version of the plan each one wants.
   const TABS = /** @type {string[]} */ (P.perspective.options);
@@ -155,9 +162,9 @@ export default function create({ canvas, P, model, set, capture }) {
   /** Screen position of a plan point in metres (y north). */
   const sx = (x) => cx + x * mpp;
   const sy = (y) => cy - y * mpp;
-  /** Screen position of ecliptic (l, b) for Wobble: the pole of the ecliptic over the centre of the circle, as the sky looks overhead. */
-  const ex = (l, b) => cx + (90 - b) * degree * Math.cos(l * D);
-  const ey = (l, b) => cy - (90 - b) * degree * Math.sin(l * D);
+  /** Ecliptic (l, b) in screen px from the pole of the ecliptic, before it's turned: seen from above, like the plan, so longitude runs clockwise. */
+  const ex = (l, b) => (90 - b) * degree * Math.cos(l * D);
+  const ey = (l, b) => (90 - b) * degree * Math.sin(l * D);
 
   function rebuild() {
     builtVersion = model.version;
@@ -168,6 +175,7 @@ export default function create({ canvas, P, model, set, capture }) {
     half = Math.min(w, h) / 2;
     mpp = half / P.planMetres.value;
     degree = half / P.fieldDegrees.value;
+    placeSky();
     phone = w / px < PHONE;
     fontSmall = `${11 * px}px ${MONO}`;
     fontWords = `${14 * px}px ${MONO}`;
@@ -192,14 +200,14 @@ export default function create({ canvas, P, model, set, capture }) {
   function paintPlan(g, key) {
     const bg = P.background.value, ink = P.ink.value, lw = P.lineWidth.value * px;
     // The circle first, the avenue and rows after it, the cairn faint.
+    // Over Wobble's sky the avenue stands out from the rest.
     const base = (group) => (group === 'circle' ? 1 : group === 'cairn' ? P.cairnOpacity.value : P.pathTone.value);
     const dim = key === 'swatches' ? P.swatchBack.value : key === 'wobble' ? P.wobbleStones.value : 1;
-    const tone = (group) => base(group) * dim;
+    const tone = (group) => (key === 'wobble' && group === 'avenue' ? P.wobbleAvenue.value : base(group) * dim);
 
     g.globalAlpha = 1;
     g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
-    if (key === 'wobble') paintSky(g, ink, lw);
     g.strokeStyle = ink;
     g.lineWidth = lw;
     g.lineJoin = 'round';
@@ -278,51 +286,27 @@ export default function create({ canvas, P, model, set, capture }) {
     if (key === 'swatches') paintSwatches(g);
   }
 
-  /** Wobble's sky: the constellations, the stars, north's path (a dot a century) and a ring round each named star. */
-  function paintSky(g, ink, lw) {
-    const reach = Math.hypot(w, h) / 2 / degree + 2;
-    g.fillStyle = ink;
-    g.strokeStyle = ink;
-    g.lineWidth = lw;
-    const L = sky.lines;
-    g.globalAlpha = P.constellationOpacity.value;
-    g.beginPath();
-    for (let i = 0; i < L.length; i += 4) {
-      if (90 - L[i + 1] > reach && 90 - L[i + 3] > reach) continue;
-      g.moveTo(ex(L[i], L[i + 1]), ey(L[i], L[i + 1]));
-      g.lineTo(ex(L[i + 2], L[i + 3]), ey(L[i + 2], L[i + 3]));
-    }
-    g.stroke();
-
-    g.globalAlpha = P.starOpacity.value;
-    g.beginPath();
+  /** Wobble's stars (to Faintest star) and lines that can come on screen, in px from the pole of the ecliptic. */
+  function placeSky() {
+    const reach = Math.hypot(w / 2, h / 2) + ECLIPTIC_POLE * degree + 8 * px;
+    starN = 0;
     for (let i = 0; i < sky.starL.length; i++) {
-      const mag = sky.starMag[i];
-      if (mag > P.starLimit.value || 90 - sky.starB[i] > reach) continue;
-      const r = Math.max(P.starSmallest.value, P.starSize.value * Math.pow(10, -0.13 * mag)) * px;
-      const x = ex(sky.starL[i], sky.starB[i]), y = ey(sky.starL[i], sky.starB[i]);
-      g.moveTo(x + r, y);
-      g.arc(x, y, r, 0, TAU);
+      const mag = sky.starMag[i], x = ex(sky.starL[i], sky.starB[i]), y = ey(sky.starL[i], sky.starB[i]);
+      if (mag > P.starLimit.value || Math.hypot(x, y) > reach) continue;
+      starX[starN] = x;
+      starY[starN] = y;
+      starR[starN++] = Math.max(P.starSmallest.value, P.starSize.value * Math.pow(10, -0.13 * mag)) * px;
     }
-    g.fill();
-
-    g.globalAlpha = P.northPathOpacity.value;
-    g.beginPath();
-    const dots = P.northPathDots.value, dr = P.northPathDot.value * px, R = TILT * degree;
-    for (let k = 0; k < dots; k++) {
-      const q = (k / dots) * TAU, x = cx + Math.cos(q) * R, y = cy - Math.sin(q) * R;
-      g.moveTo(x + dr, y);
-      g.arc(x, y, dr, 0, TAU);
+    const L = sky.lines;
+    lineN = 0;
+    for (let i = 0; i < L.length; i += 4) {
+      const x0 = ex(L[i], L[i + 1]), y0 = ey(L[i], L[i + 1]), x1 = ex(L[i + 2], L[i + 3]), y1 = ey(L[i + 2], L[i + 3]);
+      if (Math.hypot(x0, y0) > reach && Math.hypot(x1, y1) > reach) continue;
+      lineXY[lineN++] = x0;
+      lineXY[lineN++] = y0;
+      lineXY[lineN++] = x1;
+      lineXY[lineN++] = y1;
     }
-    g.fill();
-    g.beginPath();
-    for (let k = 0; k < sky.names.length; k++) {
-      const x = ex(sky.nameL[k], sky.nameB[k]), y = ey(sky.nameL[k], sky.nameB[k]), rr = 6 * px;
-      g.moveTo(x + rr, y);
-      g.arc(x, y, rr, 0, TAU);
-    }
-    g.stroke();
-    g.globalAlpha = 1;
   }
 
   /**
@@ -742,43 +726,63 @@ export default function create({ canvas, P, model, set, capture }) {
   }
 
   /**
-   * North going round the pole of the ecliptic a century every Per century (s), from Start year,
-   * with a trail of the latest centuries and the names of the stars it passes.
+   * The sky over the stones, a century every Per century (s) from Start year. The centre of the
+   * circle is overhead and north is straight up, at the height of the latitude, always: the
+   * Earth's axis sets which way is north. What the wobble moves is the stars, round the pole of
+   * the ecliptic, which sits fixed between overhead and north. The sky is held at the moment that
+   * pole is due north, so only the wobble turns it.
    */
   function drawWobble(t, a) {
-    const ink = P.ink.value, lw = P.lineWidth.value * px, R = TILT * degree;
+    const ink = P.ink.value, lw = P.lineWidth.value * px;
     const into = ((((P.startYear.value - sky.start) + (Math.max(0, t) / P.centurySeconds.value) * 100) % PERIOD) + PERIOD) % PERIOD;
     const year = sky.start + into, c = Math.min(CENTURIES - 1, Math.floor(into / 100));
-    const nl = northAt(year) * D, x = cx + Math.cos(nl) * R, y = cy - Math.sin(nl) * R;
+    // Turn the sky about the pole of the ecliptic (ox, oy) so that this year's north is straight up.
+    const rot = (-90 - northAt(year)) * D, cr = Math.cos(rot), sr = Math.sin(rot);
+    const ox = cx, oy = cy - ECLIPTIC_POLE * degree;
+    const nx = cx, ny = cy - (90 - LATITUDE) * degree;
     ctx.fillStyle = ink;
     ctx.strokeStyle = ink;
     ctx.lineWidth = lw;
 
-    // A dot for each of the latest centuries, fading with age.
-    const trail = P.northTrail.value, dot = P.northTrailDot.value * px;
-    for (let k = 0; k < trail; k++) {
-      const q = northAt(sky.start + (c - k) * 100) * D;
-      ctx.globalAlpha = a * P.northTrailOpacity.value * (1 - k / trail);
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(q) * R, cy - Math.sin(q) * R, dot, 0, TAU);
-      ctx.fill();
+    ctx.globalAlpha = a * P.constellationOpacity.value;
+    ctx.beginPath();
+    for (let i = 0; i < lineN; i += 4) {
+      ctx.moveTo(ox + lineXY[i] * cr - lineXY[i + 1] * sr, oy + lineXY[i] * sr + lineXY[i + 1] * cr);
+      ctx.lineTo(ox + lineXY[i + 2] * cr - lineXY[i + 3] * sr, oy + lineXY[i + 2] * sr + lineXY[i + 3] * cr);
     }
+    ctx.stroke();
 
-    // The axis from the middle, and north.
-    ctx.globalAlpha = a * P.northAxisOpacity.value;
+    ctx.globalAlpha = a * P.starOpacity.value;
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.globalAlpha = a;
-    ctx.beginPath();
-    ctx.arc(x, y, P.northSize.value * px, 0, TAU);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y, 1.2 * px, 0, TAU);
+    for (let i = 0; i < starN; i++) {
+      const x = ox + starX[i] * cr - starY[i] * sr, y = oy + starX[i] * sr + starY[i] * cr, r = starR[i];
+      if (x < -r || y < -r || x > w + r || y > h + r) continue;
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, TAU);
+    }
     ctx.fill();
 
-    // The stars' names, the nearest brightest.
+    // The way north points from the centre of the circle, out to the edge of the screen, firmer
+    // from north in to the first stone in its way, as in Moonrise.
+    ctx.globalAlpha = a * P.northLineOpacity.value;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx, 0);
+    ctx.stroke();
+    const hit = firstHit(nx, ny);
+    ctx.globalAlpha = a * P.northFirm.value;
+    ctx.lineWidth = lw * P.northFirmWidth.value;
+    ctx.beginPath();
+    ctx.moveTo(nx, ny);
+    ctx.lineTo(nx, ny + (cy - ny) * hit);
+    ctx.stroke();
+    ctx.lineWidth = lw;
+    ctx.globalAlpha = a;
+    ctx.beginPath();
+    ctx.arc(nx, ny, P.northSize.value * px, 0, TAU);
+    ctx.stroke();
+
+    // The stars north passes, ringed and named, the nearest brightest.
     let near = 0, nd = 180;
     for (let k = 0; k < sky.names.length; k++) {
       const d = fromNorth(year, sky.nameL[k], sky.nameB[k]);
@@ -788,8 +792,14 @@ export default function create({ canvas, P, model, set, capture }) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     for (let k = 0; k < sky.names.length; k++) {
+      const X = ex(sky.nameL[k], sky.nameB[k]), Y = ey(sky.nameL[k], sky.nameB[k]);
+      const x = ox + X * cr - Y * sr, y = oy + X * sr + Y * cr;
+      ctx.globalAlpha = a * P.starNameOpacity.value;
+      ctx.beginPath();
+      ctx.arc(x, y, 6 * px, 0, TAU);
+      ctx.stroke();
       ctx.globalAlpha = a * (k === near ? P.starNameNear.value : P.starNameOpacity.value);
-      ctx.fillText(sky.names[k], ex(sky.nameL[k], sky.nameB[k]) + 10 * px, ey(sky.nameL[k], sky.nameB[k]));
+      ctx.fillText(sky.names[k], x + 10 * px, y);
     }
 
     words(a, sky.counter[c], sky.heading[c], ink);
