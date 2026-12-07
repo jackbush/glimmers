@@ -8,7 +8,7 @@ export default [
   {
     group: 'Perspective',
     params: [
-      { key: 'perspective', label: 'Perspective', type: 'select', onPage: true, value: 'Plan', options: ['Plan', 'Moonrise', 'Annual', 'Poem', 'Precession', 'Swatches'], desc: 'What the bar at the bottom shows: the plan with its parts named, every moonrise from one major standstill to the next, the year on Lewis, the poem, north going round among the stars as the Earth wobbles, or colours from what lives there.' },
+      { key: 'perspective', label: 'Perspective', type: 'select', onPage: true, value: 'Plan', options: ['Plan', 'Moonrise', 'Annual', 'Precession', 'Poem', 'Swatches'], desc: 'What the bar at the bottom shows: the plan with its parts named, every moonrise from one major standstill to the next, the year on Lewis, the stars turning under north as the Earth wobbles, the poem, or colours from what lives there.' },
       { key: 'perspectiveFade', label: 'Fade (s)', value: 1.2, min: 0, max: 5, step: 0.1, desc: 'Seconds one perspective takes to cross-fade into the next. Runs while paused.' },
     ],
   },
@@ -81,16 +81,6 @@ export default [
     ],
   },
   {
-    group: 'Poem',
-    params: [
-      { key: 'poemSpeed', label: 'Speed', value: 9, min: 1, max: 40, step: 0.5, desc: 'Letters a second passing the top of the ring.' },
-      { key: 'poemRadius', label: 'Radius', value: 0.88, min: 0.3, max: 1.2, step: 0.01, desc: 'How far out the words go round.' },
-      { key: 'poemSize', label: 'Size', value: 15, min: 8, max: 40, step: 0.5, desc: 'Size of the words, in CSS px.' },
-      { key: 'poemReach', label: 'Lit', value: 0.22, min: 0.02, max: 0.5, step: 0.01, desc: 'How much of the ring either side of the top is lit, as a share of the way round.' },
-      { key: 'poemRest', label: 'Unlit', value: 0.12, min: 0, max: 1, step: 0.01, desc: 'Brightness of the words away from the top.' },
-    ],
-  },
-  {
     group: 'Precession',
     params: [
       { key: 'startYear', label: 'Start year', value: 2026, min: -3000, max: 23000, step: 1, desc: 'The year it opens on (negative is BC: -2800 is 2,801 BC).' },
@@ -108,6 +98,16 @@ export default [
       { key: 'northLineOpacity', label: 'North line', value: 0.16, min: 0, max: 1, step: 0.01, desc: 'The line from the centre of the circle due north, through the pole, to the edge of the screen.' },
       { key: 'northFirm', label: 'North to stone', value: 0.5, min: 0, max: 1, step: 0.01, desc: 'The stretch of that line from the pole in to the first stone it meets.' },
       { key: 'northFirmWidth', label: 'Its width', value: 1.6, min: 1, max: 5, step: 0.1, desc: 'Width of that stretch, as a multiple of Line width.' },
+    ],
+  },
+  {
+    group: 'Poem',
+    params: [
+      { key: 'poemSpeed', label: 'Speed', value: 9, min: 1, max: 40, step: 0.5, desc: 'Letters a second passing the top of the ring.' },
+      { key: 'poemRadius', label: 'Radius', value: 0.88, min: 0.3, max: 1.2, step: 0.01, desc: 'How far out the words go round.' },
+      { key: 'poemSize', label: 'Size', value: 15, min: 8, max: 40, step: 0.5, desc: 'Size of the words, in CSS px.' },
+      { key: 'poemReach', label: 'Lit', value: 0.22, min: 0.02, max: 0.5, step: 0.01, desc: 'How much of the ring either side of the top is lit, as a share of the way round.' },
+      { key: 'poemRest', label: 'Unlit', value: 0.12, min: 0, max: 1, step: 0.01, desc: 'Brightness of the words away from the top.' },
     ],
   },
   {

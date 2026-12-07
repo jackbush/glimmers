@@ -2,8 +2,8 @@
 // Plan: the stones with their parts named. Moonrise: every
 // moonrise from one major standstill to the next, each at its real bearing from the stones,
 // further out the further away the Moon is, lit as it really was. Annual: the year on Lewis as a
-// ring of small drawings. Poem: words going round the ring. Precession: the stars turning under a
-// fixed north over the 25,772 years of the Earth's wobble. Swatches: colours from what lives there.
+// ring of small drawings. Precession: the stars turning under a fixed north over the 25,772 years
+// of the Earth's wobble. Poem: words going round the ring. Swatches: colours from what lives there.
 // Canvas 2D. The plan (whichever version the tab wants) and the band of every moonrise are drawn
 // into their own canvases only when a param, the size or the tab changes; each frame copies them
 // and draws what moves. Switching tabs cross-fades the old plan into the new one.
